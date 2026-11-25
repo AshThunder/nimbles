@@ -93,3 +93,11 @@ test('Nimo at every level returns a legal move', () => {
     assert.equal(next.turn, 'n')
   }
 })
+
+test('a snapped wall preview is legal or illegal: overlap, cross, or no path cannot be placed', () => {
+  let b = startBoard()
+  b = applyMove(b, 's', { kind: 'wall', dir: 'h', r: 4, c: 3 })
+  assert.equal(canPlaceWall(b, { dir: 'h', r: 4, c: 3 }), false) // overlap
+  assert.equal(canPlaceWall(b, { dir: 'v', r: 4, c: 3 }), false) // cross
+  assert.equal(canPlaceWall(b, { dir: 'h', r: 6, c: 1 }), true)
+})

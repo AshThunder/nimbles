@@ -990,10 +990,11 @@ button.opt{width:100%;text-align:left;font:inherit;color:inherit}
 .bk-wall.v{width:8px;height:100%}
 .bk-wall.blue{background:#1F78C4}
 .bk-wall.gold{background:#F4B323}
-.bk-wall.ghost{opacity:.9;box-shadow:none;background:#1F78C4}
-.bk-glow{z-index:2;align-self:center;justify-self:center;pointer-events:none;border-radius:2px;background:#D7E9F8;border:2px solid #1F78C4}
-.bk-glow.h{width:100%;height:8px}
-.bk-glow.v{width:8px;height:100%}
+.bk-wall.ghost{background:transparent;box-shadow:none}
+.bk-wall.ghost.ok{border:2px dashed #1F78C4;box-shadow:0 0 0 3px #D7E9F8,0 0 10px #1F78C4}
+.bk-wall.ghost.bad{border:2px dashed #D0432E;box-shadow:0 0 0 3px #F6D8D1,0 0 10px #D0432E}
+.bk-wall.ghost.h{height:10px}
+.bk-wall.ghost.v{width:10px}
 .bk-hit{z-index:4;background:transparent;min-width:0;min-height:0;padding:0;border:0;border-radius:0;box-shadow:none}
 .bk-hit.h{width:100%;height:18px;align-self:center}
 .bk-hit.v{width:18px;height:100%;justify-self:center}

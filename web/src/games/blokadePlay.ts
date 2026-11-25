@@ -1,7 +1,7 @@
 import { api, serverNow } from '../api'
 import { $, blokadePlace, buzz, esc, fmtTime, ic, isMuted, pipImg, setBlokadePlace, setMuted, sfx, toast } from '../lib'
 import { finishBtn, others, wireFinish, type GameMod } from './common'
-import { applyMove, canPlaceWall, cloneBoard, isJump, legalPawnMoves, legalWalls, samePos, startBoard, winnerOf, type Board, type Move, type Pos, type Side, type Wall, type WallDir } from '../../../shared/blokade'
+import { applyMove, canPlaceWall, cloneBoard, isJump, legalPawnMoves, samePos, startBoard, winnerOf, type Board, type Move, type Pos, type Side, type Wall, type WallDir } from '../../../shared/blokade'
 import { blokadeScore, DEFAULT_CLOCK, initBlokade, sideOf, type BlokadeLive } from '../../../shared/blokadegame'
 import { pipBlokade } from '../../../shared/blokadeai'
 import type { PipLevel } from '../../../shared/types'
@@ -36,7 +36,8 @@ function slotAt(boardEl: HTMLElement, clientX: number, clientY: number, dir: Wal
           best = { dir: 'h', r, c }
         }
       }
-    if (!best || Math.abs(y - ((best.r + 1) * cell + best.r * gap)) > cell * 0.55) return null
+    const inside = x >= -cell * 0.25 && y >= -cell * 0.25 && x <= inner + cell * 0.25 && y <= inner + cell * 0.25
+    if (!best || !inside) return null
     return flip ? flipWall(best, true) : best
   }
   let best: Wall | null = null
@@ -51,7 +52,8 @@ function slotAt(boardEl: HTMLElement, clientX: number, clientY: number, dir: Wal
         best = { dir: 'v', r, c }
       }
     }
-  if (!best || Math.abs(x - ((best.c + 1) * cell + best.c * gap)) > cell * 0.55) return null
+  const inside = x >= -cell * 0.25 && y >= -cell * 0.25 && x <= inner + cell * 0.25 && y <= inner + cell * 0.25
+  if (!best || !inside) return null
   return flip ? flipWall(best, true) : best
 }
 
@@ -105,15 +107,14 @@ export const playBlokade = (kind: 'pip' | 'live'): GameMod => (ctx) => {
       return !w ? 'Draw' : w === mine ? 'You win' : pip ? 'Nimo wins' : 'You lose'
     }
     if (thinking) return 'Nimo is thinking…'
-    if (drag) return 'Release on a glow to place. Anywhere else bounces back.'
-    if (place === 'tap' && ghost) return 'Tap Confirm or the same groove to place. Tap elsewhere to cancel.'
+    if (drag) return ghost && !(canPlaceWall(board, ghost) && board.left[mine] > 0) ? 'Red means it will not go. Release to bounce back.' : 'Release to place. Red means it will not go.'
+    if (place === 'tap' && ghost) return canPlaceWall(board, ghost) && board.left[mine] > 0 ? 'Tap Confirm or the same groove to place. Tap elsewhere to cancel.' : 'That wall cannot go there. Tap elsewhere to cancel.'
     if (board.turn === mine) return place === 'tap' ? 'Your move · tap a lit square, or pick Flat or Standing' : 'Your move · tap a lit square, or drag a wall'
     return pip ? 'Nimo is thinking…' : `${esc((opp?.player.name || 'Rival').split(' ')[0])} is thinking…`
   }
 
   const renderBoard = () => {
-    const legal = !done && board.turn === mine && !thinking ? legalPawnMoves(board, mine) : []
-    const glows = drag && board.turn === mine && !done ? legalWalls(board, mine).filter((w) => w.dir === drag!.dir) : []
+    const legal = !done && !drag && board.turn === mine && !thinking ? legalPawnMoves(board, mine) : []
     const cells: string[] = []
     for (let vr = 0; vr < 9; vr++)
       for (let vc = 0; vc < 9; vc++) {
@@ -137,28 +138,23 @@ export const playBlokade = (kind: 'pip' | 'live'): GameMod => (ctx) => {
         return `<div class="bk-wall ${v.dir} ${col}" style="${v.dir === 'h' ? gH(v.r, v.c) : gV(v.r, v.c)}"></div>`
       })
       .join('')
-    const glowHtml = glows
-      .map((w) => {
-        const v = flipWall(w, flip)
-        return `<div class="bk-glow ${v.dir}" style="${v.dir === 'h' ? gH(v.r, v.c) : gV(v.r, v.c)}"></div>`
-      })
-      .join('')
+    const ghostOk = !!(ghost && canPlaceWall(board, ghost) && board.left[mine] > 0)
     const ghostHtml = ghost
       ? (() => {
           const v = flipWall(ghost, flip)
-          return `<div class="bk-wall ${v.dir} blue ghost" style="${v.dir === 'h' ? gH(v.r, v.c) : gV(v.r, v.c)}"></div>`
+          return `<div class="bk-wall ${v.dir} ghost ${ghostOk ? 'ok' : 'bad'}" style="${v.dir === 'h' ? gH(v.r, v.c) : gV(v.r, v.c)}"></div>`
         })()
       : ''
-    const hits = !drag && place === 'tap'
-      ? legalWalls(board, mine)
-          .filter((w) => w.dir === dir)
-          .map((w) => {
+    const hits = !drag && place === 'tap' && board.turn === mine && !done
+      ? Array.from({ length: 8 }, (_, r) =>
+          Array.from({ length: 8 }, (_, c) => {
+            const w: Wall = { dir, r, c }
             const v = flipWall(w, flip)
             return `<button class="bk-hit ${v.dir}" style="${v.dir === 'h' ? gH(v.r, v.c) : gV(v.r, v.c)}" data-wall="${w.dir},${w.r},${w.c}" aria-label="groove"></button>`
-          })
-          .join('')
+          }).join(''),
+        ).join('')
       : ''
-    return cells.join('') + wallHtml + glowHtml + ghostHtml + hits
+    return cells.join('') + wallHtml + ghostHtml + hits
   }
 
   const strip = (side: Side, top: boolean) => {
@@ -189,8 +185,8 @@ export const playBlokade = (kind: 'pip' | 'live'): GameMod => (ctx) => {
         <button class="wbtn ${dir === 'v' && (place === 'tap' || drag?.dir === 'v') ? 'on' : ''}" data-dir="v" ${canWall ? '' : 'disabled'}><span class="mini v"></span>Standing</button>
       </div>
       <div class="bk-modes"><div class="pick" role="radiogroup" aria-label="Wall placement">${(['drag', 'tap'] as const).map((m) => `<button class="pc ${place === m ? 'on' : ''}" data-place="${m}" role="radio" aria-checked="${place === m}">${place === m ? ic('check') : ''}${m === 'drag' ? 'Drag' : 'Tap'}</button>`).join('')}</div></div>
-      <div class="hint">${place === 'tap' ? (ghost ? 'Tap Confirm or the same groove to place' : 'Tap Flat or Standing, then a groove') : 'Drag a wall from Flat or Standing, or tap a lit square to move'}</div>
-      ${place === 'tap' && ghost && canWall ? `<button class="btn gold sm block" data-confirm>Place wall</button><button class="btn ghost sm block" data-cancel>Cancel</button>` : ''}`
+      <div class="hint">${place === 'tap' ? (ghost ? (canPlaceWall(board, ghost) && board.left[mine] > 0 ? 'Tap Confirm or the same groove to place' : 'That wall cannot go there') : 'Tap Flat or Standing, then a groove') : 'Drag a wall from Flat or Standing, or tap a lit square to move'}</div>
+      ${place === 'tap' && ghost && canWall && canPlaceWall(board, ghost) ? `<button class="btn gold sm block" data-confirm>Place wall</button><button class="btn ghost sm block" data-cancel>Cancel</button>` : place === 'tap' && ghost ? `<button class="btn ghost sm block" data-cancel>Cancel</button>` : ''}`
     }
     const spk = $('#bk-spk', ctx.root)
     if (spk) spk.innerHTML = ic(isMuted() ? 'volume-x' : 'volume-2', 's20')
@@ -403,7 +399,8 @@ export const playBlokade = (kind: 'pip' | 'live'): GameMod => (ctx) => {
     }
     const conf = t.closest('[data-confirm]')
     if (conf && ghost && board.turn === mine) {
-      playMove({ kind: 'wall', dir: ghost.dir, r: ghost.r, c: ghost.c })
+      if (canPlaceWall(board, ghost) && board.left[mine] > 0) playMove({ kind: 'wall', dir: ghost.dir, r: ghost.r, c: ghost.c })
+      else { sfx('game/blokade-invalid'); buzz(12) }
       return
     }
     const wb = t.closest<HTMLElement>('.wbtn')
@@ -434,18 +431,14 @@ export const playBlokade = (kind: 'pip' | 'live'): GameMod => (ctx) => {
       const [d, r, c] = hit.dataset.wall!.split(',')
       const w: Wall = { dir: d as WallDir, r: Number(r), c: Number(c) }
       if (ghost && ghost.dir === w.dir && ghost.r === w.r && ghost.c === w.c) {
-        playMove({ kind: 'wall', dir: w.dir, r: w.r, c: w.c })
+        if (canPlaceWall(board, w) && board.left[mine] > 0) playMove({ kind: 'wall', dir: w.dir, r: w.r, c: w.c })
+        else { sfx('game/blokade-invalid'); buzz(12) }
         return
       }
-      if (canPlaceWall(board, w) && board.left[mine] > 0) {
-        dir = w.dir
-        ghost = w
-        sfx('ui/tile', 0.5)
-        draw()
-      } else {
-        sfx('game/blokade-invalid')
-        buzz(12)
-      }
+      dir = w.dir
+      ghost = w
+      if (canPlaceWall(board, w) && board.left[mine] > 0) sfx('ui/tile', 0.5)
+      draw()
     }
   })
 
@@ -467,8 +460,7 @@ export const playBlokade = (kind: 'pip' | 'live'): GameMod => (ctx) => {
     const el = boardEl()
     if (!el) return
     const slot = slotAt(el, e.clientX, e.clientY, drag.dir, flip)
-    const legal = slot && canPlaceWall(board, slot) && board.left[mine] > 0
-    ghost = legal ? slot : null
+    ghost = slot
     // floating wall
     let floater = ctx.root.querySelector('.drag-wall.live') as HTMLElement | null
     if (!floater) {
@@ -480,9 +472,9 @@ export const playBlokade = (kind: 'pip' | 'live'): GameMod => (ctx) => {
     floater.style.left = e.clientX - br.left - (drag.dir === 'v' ? 5 : 43) + 'px'
     floater.style.top = e.clientY - br.top - (drag.dir === 'v' ? 43 : 5) + 'px'
     const boardHtml = el
-    // only refresh glows/ghost if slot changed
+    // only refresh the snapped wall if the groove changed
     const prev = el.getAttribute('data-g')
-    const key = ghost ? ghost.dir + ghost.r + ',' + ghost.c : ''
+    const key = ghost ? ghost.dir + ghost.r + ',' + ghost.c + (canPlaceWall(board, ghost) && board.left[mine] > 0 ? '+ok' : '+bad') : ''
     if (prev !== key) {
       el.setAttribute('data-g', key)
       el.innerHTML = renderBoard()
