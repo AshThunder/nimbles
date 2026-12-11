@@ -88,13 +88,15 @@ test('save duel: both lock stake, server-scored trivia, winner banks pot in jar'
   assert.equal(end.status, 'settled')
   assert.equal(end.seedCommit, (await import('node:crypto')).createHash('sha256').update(end.seed).digest('hex'), 'the seed is shown once settled, and matches the commitment')
   assert.equal(end.settlement.winner, A)
-  assert.equal(end.settlement.jarCredit[A], 392000, "pot minus the 2% saver fee")
-  assert.equal(end.settlement.fee, 8000)
+  assert.equal(end.settlement.jarCredit[A], 390000, "pot minus the 2.5% Save fee")
+  assert.equal(end.settlement.fee, 10000)
+  assert.equal(app.engine.treasury.luna, 4000, '40% of the Save fee to Nimbles')
+  assert.equal(app.engine.pool.luna, 6000, '60% of the Save fee to the saver pool')
   assert.equal(end.settlement.xp[A], 88, '60 win + 20 staked, +10% for a 3-day streak')
   assert.equal(end.settlement.xpBonus[A], 10)
   assert.equal(end.settlement.xp[B], 40, 'no streak, no bonus')
   const pa = (await call(ta, 'GET', '/me')).j
-  assert.equal(pa.jarLuna, 392000)
+  assert.equal(pa.jarLuna, 390000)
   assert.ok(pa.jarUnlockAt > Date.now() + 29 * 864e5)
   assert.equal(pa.wins, 1)
   assert.equal((await call(ta, 'POST', '/jar/withdraw')).status, 400) // still locked

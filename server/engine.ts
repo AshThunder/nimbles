@@ -1,4 +1,4 @@
-import { Sessions } from './auth'
+import { ADMIN_DEFAULT, Sessions } from './auth'
 import { createHash, randomBytes } from 'node:crypto'
 import { Store, type MatchRec, type ProfileRec } from './store'
 import { isNimiqAddress, sameAddr, type Chain, type DepositCheck, type IncomingTx } from './chain'
@@ -22,7 +22,7 @@ import { replaySolitaire } from '../shared/solitaire'
 import { replayBubble } from '../shared/bubblesim'
 import { REPLAYS } from '../shared/replays'
 import { makeSudoku } from '../shared/puzzles'
-import { COSMETICS, LOCK_XP_PCT, derivedBadges, lockXpPct, streakXpPct, unlockedCosmetics, withXpBonus, BOOST_TOTAL_MAX, CHEST_TITLES, CHEST_WHY, chestContents, chestsDue,  DEFAULT_GOAL_LUNA, MAX_GOAL_NIM, POOL_DAILY_CAP, POOL_DAILY_PCT, earlyFee, isTier, levelBoostPct, poolDay, poolWeight, saveFee, type LockDays, type Plan } from '../shared/rewards'
+import { COSMETICS, LOCK_XP_PCT, derivedBadges, lockXpPct, streakXpPct, unlockedCosmetics, withXpBonus, BOOST_TOTAL_MAX, CHEST_TITLES, CHEST_WHY, chestContents, chestsDue,  DEFAULT_GOAL_LUNA, MAX_GOAL_NIM, POOL_DAILY_PCT, earlyFee, isTier, levelBoostPct, poolDay, poolWeight, matchFee, splitFee, type LockDays, type Plan } from '../shared/rewards'
 import {
   GAMES, LUNA, MIN_STAKE_NIM, cleanStake, isSoon, levelFor, nearStake,
   type GameId, type Mode, type OppKind, type Payee, type Payout, type PipLevel, type Profile, type PublicMatch, type Result, type Settlement, type SettleTerms,
@@ -1102,7 +1102,7 @@ export class Engine {
     const humans = m.players.filter((p) => !p.isBot)
 
     if ((m.mode === 'save' || m.mode === 'win') && !allForfeit) {
-      // Save: the winnings go into the winner's locked jar. Win: they are paid straight to the winner's wallet. Either way 2% goes to the savers.
+      // Save: the winnings go into the winner's locked jar. Win: they are paid straight to the winner's wallet. Either way a fee comes off the pot: 5% on Win, 2.5% on Save, split 60% savers / 40% Nimbles.
       const give = (addr: string, luna: number) => {
         if (m.mode === 'save') jarCredit[addr] = luna
         else {
@@ -1113,9 +1113,13 @@ export class Engine {
       if (draw) for (const p of humans) payouts.push({ ...this.dest(p), luna: p.escrowed, kind: 'refund', note: 'Draw, stake returned' })
       else {
         const pot = m.players.reduce((s, p) => s + p.escrowed, 0)
-        poolFee = saveFee(pot) // a small slice of every pot goes to the savers
-        this.pool.luna += poolFee
-        this.pool.feesTotal = (this.pool.feesTotal ?? 0) + poolFee
+        const total = matchFee(pot, m.mode as 'win' | 'save')
+        const sp = splitFee(total) // ledger only: both halves stay in escrow, so settling adds no on-chain payment
+        poolFee = total
+        this.pool.luna += sp.pool
+        this.pool.feesTotal = (this.pool.feesTotal ?? 0) + sp.pool
+        this.treasury.luna += sp.treasury
+        this.treasury.earnedTotal = (this.treasury.earnedTotal ?? 0) + sp.treasury
         if (m.size > 2 || m.game === 'splat') {
           // places are a strict order. Winner takes all, or 60/30/10 to the top three.
           const shares = splatShares(pot - poolFee, (m.config.payout as Payout3) ?? 'wta', ranks.length)
@@ -1217,6 +1221,41 @@ export class Engine {
     return (this.db.pool ??= { luna: 0 })
   }
 
+  get treasury() {
+    return (this.db.treasury ??= { luna: 0 })
+  }
+
+  /** Where the treasury is paid: TREASURY_ADDRESS, else the first owner wallet in ADMIN_ADDRESSES, else the built-in owner wallet. */
+  treasuryAddress(env: Record<string, string | undefined> = process.env) {
+    const first = (env.ADMIN_ADDRESSES ?? '').split(',').map((s) => s.trim()).find(Boolean)
+    return (env.TREASURY_ADDRESS?.trim() || first || ADMIN_DEFAULT)
+  }
+
+  treasuryInfo() {
+    const t = this.treasury
+    return { luna: t.luna, earnedTotal: t.earnedTotal ?? 0, withdrawnTotal: t.withdrawnTotal ?? 0, lastWithdrawAt: t.lastWithdrawAt ?? 0, address: this.treasuryAddress() }
+  }
+
+  /** Owner action: pays the whole treasury to the owner wallet. Zeroed before the send so a double tap cannot pay twice, put back if the send fails. */
+  async withdrawTreasury(to = this.treasuryAddress()) {
+    const t = this.treasury
+    const luna = t.luna
+    if (luna <= 0) throw bad('The treasury is empty')
+    t.luna = 0
+    this.store.save()
+    try {
+      const tx = await this.payOut(to, luna, 'nb:treasury')
+      t.withdrawnTotal = (t.withdrawnTotal ?? 0) + luna
+      t.lastWithdrawAt = Date.now()
+      this.store.save()
+      return { tx, luna, to, treasury: this.treasuryInfo() }
+    } catch (e) {
+      t.luna += luna
+      this.store.save()
+      throw bad('The treasury payout did not go through, the balance is untouched. Try again')
+    }
+  }
+
   /** A payout is tried six times in a row, then once every 5 minutes for about 4 hours. A refund must not be lost to an RPC outage or an empty float. */
   private dueForPayout(p: any, now = Date.now()) {
     if (p.tx || p.inflight || p.luna < 1) return false
@@ -1224,7 +1263,7 @@ export class Engine {
     return n < 6 || (n < 54 && now - (p.lastTryAt ?? 0) >= 5 * 60_000)
   }
 
-  /** Everything the escrow owes right now: jars, the saver pool, stakes locked in live matches and payouts not yet sent.
+  /** Everything the escrow owes right now: jars, the saver pool, the treasury, stakes locked in live matches and payouts not yet sent.
    *  The escrow balance should always be at least this. The difference is the float that pays network fees. */
   liabilities() {
     let jars = 0
@@ -1239,10 +1278,11 @@ export class Engine {
       }
     }
     const pool = this.pool.luna
+    const treasury = this.treasury.luna // Nimbles' own share of the fees, still held in escrow until withdrawn
     // deposits that could not be counted are owed back to whoever paid them
     let orphans = 0
     for (const o of Object.values(this.db.orphans ?? {})) if (o.status === 'open') orphans += o.luna
-    return { jars, pool, live, unpaid, orphans, total: jars + pool + live + unpaid + orphans }
+    return { jars, pool, treasury, live, unpaid, orphans, total: jars + pool + treasury + live + unpaid + orphans }
   }
 
   private runPayouts(m: MatchRec) {
@@ -1427,13 +1467,13 @@ export class Engine {
     const mine = addr && w[addr] ? Number((BigInt(d.day) * w[addr]) / Object.values(w).reduce((s, x) => s + x, 0n)) : 0
     const next = new Date(now)
     return {
-      luna: this.pool.luna, dailyCap: this.poolCap, dailyPct: POOL_DAILY_PCT, savers: Object.keys(w).length,
+      luna: this.pool.luna, dailyCap: Number.isFinite(this.poolCap) ? this.poolCap : 0, // 0 means no daily cap dailyPct: POOL_DAILY_PCT, savers: Object.keys(w).length,
       today: d.day, estimate: mine, nextPayoutAt: Date.UTC(next.getUTCFullYear(), next.getUTCMonth(), next.getUTCDate() + 1),
     }
   }
 
   get poolCap() {
-    return process.env.POOL_DAILY_CAP_NIM ? Math.round(Number(process.env.POOL_DAILY_CAP_NIM) * LUNA) : POOL_DAILY_CAP
+    return process.env.POOL_DAILY_CAP_NIM ? Math.round(Number(process.env.POOL_DAILY_CAP_NIM) * LUNA) : Number.POSITIVE_INFINITY
   }
 
   /** Pays today's interest once per UTC day. The pool only moves money between claims already held in escrow. */

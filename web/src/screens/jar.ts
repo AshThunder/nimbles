@@ -29,7 +29,7 @@ const poolCard = (i: JarInfo, locked: boolean) => `<div class="lab" style="margi
     <div class="kv"><span>Earned this week</span><b>${fmtNim(i.interest.week)} NIM</b></div>
     <div class="kv"><span>Earned in total</span><b>${fmtNim(i.interest.total)} NIM</b></div>
     <div class="kv"><span>Your boost</span><b>${i.boost.totalPct ? '+' + i.boost.totalPct + '%' : 'None yet'}</b></div>
-  </div><span class="sm2" style="display:block;margin-top:10px">2% of every Save pot (up to 1 NIM) and early unlock fees go in. Savers split it by balance and lock days. Every 5 levels adds +5% to your share, up to +25%.</span></div>`
+  </div><span class="sm2" style="display:block;margin-top:10px">Savers get 60% of the fee on every Win (5%) and Save (2.5%) pot, plus early unlock fees. Nimbles keeps 40% of the match fee. The pool pays out 5% of itself each day. Savers split it by balance and lock days. Every 5 levels adds +5% to your share, up to +25%.</span></div>`
 
 route('/jar', async (root) => {
   try { S.me = await api.me() } catch { /* cached */ }

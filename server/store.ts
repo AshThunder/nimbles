@@ -101,6 +101,8 @@ export type DB = {
    *  after the match was cancelled, or a memo for no open match. They wait for the owner to refund them from the admin page. */
   orphans?: Record<string, OrphanDeposit>
   pool?: { luna: number; lastPayDay?: string; paidTotal?: number; feesTotal?: number } // the saver interest pool, held in the escrow wallet like jar balances
+  /** Nimbles' own 40% of every Win and Save fee. Held in the escrow wallet like jars and the pool until the owner withdraws it. */
+  treasury?: { luna: number; earnedTotal?: number; withdrawnTotal?: number; lastWithdrawAt?: number }
   version: 1
   /** Which network this database belongs to. A mainnet server refuses a database that is not stamped mainnet. */
   network?: 'testnet' | 'mainnet'

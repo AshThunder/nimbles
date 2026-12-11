@@ -25,7 +25,7 @@ Every session starts with a fresh challenge the wallet signs (`GET /api/auth/cha
 
 ## Money model (why the float is small)
 
-Every payout comes out of stakes players deposited. Bots (Nimo) never hold a stake. Winnings, refunds, jar withdrawals and the saver pool all move NIM that is already in escrow. The pool is fed by a 2% fee on Save pots (max 1 NIM per pot) and by early-unlock fees, and pays at most 5% of itself a day (max 2 NIM). It never needs outside money. So the escrow balance should always be at least `jars + pool + live stakes + unsent payouts`. The only outside cost is a network fee, and it is 0.
+Every payout comes out of stakes players deposited. Bots (Nimo) never hold a stake. Winnings, refunds, jar withdrawals and the saver pool all move NIM that is already in escrow. Win pots pay a 5% fee and Save pots 2.5%, uncapped. 60% of it feeds the saver pool and 40% is Nimbles' treasury, both tracked in the server ledger and held in escrow (no extra transaction per match). The pool also gets early-unlock fees and pays 5% of itself a day with no daily cap (`POOL_DAILY_CAP_NIM` can set one). The owner withdraws the treasury from the Admin page to `TREASURY_ADDRESS`, or the owner wallet if unset. The pool never needs outside money. So the escrow balance should always be at least `jars + pool + treasury + live stakes + unsent payouts`. The only outside cost is a network fee, and it is 0.
 
 ## Deploy steps (run only on approval)
 

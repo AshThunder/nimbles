@@ -64,10 +64,12 @@ async function call<T = any>(method: string, path: string, body?: unknown, retri
 
 /** Last pool shot number each match has already animated, so the server only sends the ball paths once */
 export const liveSeen: Record<string, number> = {}
+export type Treasury = { luna: number; earnedTotal: number; withdrawnTotal: number; lastWithdrawAt: number; address: string }
 export type JarInfo = {
   plan: { goalLuna: number; lockDays: 7 | 30 | 90; lockStartAt: number }
   jarLuna: number; unlockAt: number; locked: boolean; canChangeLock: boolean; serverNow: number
   early: { fee: number; pct: number; net: number }
+  /** dailyCap 0 means the pool has no daily ceiling. */
   pool: { luna: number; dailyCap: number; dailyPct: number; savers: number; today: number; estimate: number; nextPayoutAt: number }
   boost: { levelPct: number; totalPct: number }
   interest: { last: number; lastDay: string; week: number; total: number }
@@ -134,6 +136,8 @@ export const api = {
   adminMe: () => call<{ admin: boolean }>('GET', '/admin/me'),
   adminCampaign: () => call<any>('GET', '/admin/campaign'),
   adminSet: (b: unknown) => call<any>('POST', '/admin/campaign', b),
+  adminTreasury: () => call<Treasury>('GET', '/admin/treasury'),
+  adminTreasuryWithdraw: () => call<{ tx: string; luna: number; to: string; treasury: Treasury }>('POST', '/admin/treasury/withdraw', {}),
   adminStats: () => call<any>('GET', '/admin/stats'),
   config: () => call<Config>('GET', '/config'),
   challenge: () => call<{ nonce: string; message: string }>('GET', '/auth/challenge'),

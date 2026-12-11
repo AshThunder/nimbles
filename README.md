@@ -1,6 +1,6 @@
 # Nimbles
 
-Skill-only games for [Nimiq Pay](https://nimiq.dev/mini-apps). Eighteen matches, four modes, real rivals. No dice, no random draws: the better player wins. Win and Save pots take a 2% fee (capped at 1 NIM) that funds the savers' interest pool.
+Skill-only games for [Nimiq Pay](https://nimiq.dev/mini-apps). Eighteen matches, four modes, real rivals. No dice, no random draws: the better player wins. Win pots take a 5% fee and Save pots 2.5%, with no cap. 60% of it funds the savers' interest pool and 40% goes to Nimbles.
 
 **Live:** [nimbles-mainnet.fly.dev](https://nimbles-mainnet.fly.dev) (mainnet, real NIM) · [nimbles-nimiq.fly.dev](https://nimbles-nimiq.fly.dev) (testnet, play money)
 
@@ -41,7 +41,7 @@ Built for the [Nimiq Mini Apps Competition](https://www.nimiq.com/miniapps) (MIT
 ## Modes
 
 - **Play** — free. Practice against Nimo (Easy / Medium / Hard) or a friend. Earns XP and rank.
-- **Win** — both stake NIM. The winner takes the pot (minus the 2% saver fee), paid to their wallet. Splat Royale can pay winner-takes-all or 60 / 30 / 10 to the top three.
+- **Win** — both stake NIM. The winner takes the pot (minus the 5% fee), paid to their wallet. Splat Royale can pay winner-takes-all or 60 / 30 / 10 to the top three.
 - **Save** — same stake as Win, but the winner's pot goes into their locked savings jar.
 - **Settle** — invite-only (share a code, or join one). Agree the bill, who is paid, and the split before anyone locks NIM: loser pays all, 70 / 30, or a custom split. A draw splits evenly. Splat Royale Settle splits by finishing place (last pays most). Each player locks only their own largest possible share.
 
@@ -75,7 +75,7 @@ Splat Royale phones only send stick and dash input. The server runs the whole ma
 ## Savings jar, chests and XP
 
 - Lock NIM for **7, 30 or 90 days**. Unlocking early costs up to **10%** of the jar at the start of the lock, falling in a straight line to zero at the end. The fee stays in the savers' pool.
-- Win and Save pots put **2%** of the pot (capped at 1 NIM) into that pool. Each day the pool pays a share to locked savers, weighted by balance × lock days × boost.
+- Win pots take a **5%** fee and Save pots **2.5%**, uncapped. **60%** of the fee goes into that pool and 40% to Nimbles. Each day the pool pays 5% of itself (no daily cap) to locked savers, weighted by balance × lock days × boost.
 - Level and chest boosts raise a saver's share of the pool (up to +40% combined). A locked jar also adds match XP (+5% / +10% / +20% for 7 / 30 / 90 days).
 - **Chests** are fixed and earned (daily win, hot hand, streak 3 / 7 / 30, level-up). You can read the contents before you open one. They never hold NIM and never roll dice.
 

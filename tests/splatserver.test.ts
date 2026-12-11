@@ -81,8 +81,8 @@ test('save, top 3 split: four lock in, the sim decides, 60/30/10 of the pot afte
   assert.equal(st.ranks.length, 4)
   assert.deepEqual(st.ranks.map((r: any) => r.rank), [1, 2, 3, 4], 'a strict order, no ties')
   const pot = 2_000_000
-  const fee = 40_000 // 2% of the pot, capped at 1 NIM
-  assert.equal(st.fee, 40_000)
+  const fee = 50_000 // 2.5% of the Save pot, no cap
+  assert.equal(st.fee, 50_000)
   const net = pot - fee
   const [a1, a2, a3] = splatShares(net, 'top3', 4)
   assert.equal(st.jarCredit[st.ranks[0].address], a1)
@@ -114,7 +114,7 @@ test('save, winner takes all, and the host can start early with whoever is in', 
   const st = m.settlement
   assert.equal(st.winner, st.ranks[0].address)
   assert.equal(Object.keys(st.jarCredit).length, 1)
-  assert.equal(st.jarCredit[st.winner], 300000 - 6000)
+  assert.equal(st.jarCredit[st.winner], 300000 - 7500)
 })
 
 test('a player who is gone for more than 10 seconds is out, and everyone else keeps playing', async () => {

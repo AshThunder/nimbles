@@ -2,6 +2,9 @@
 // one that is, so the app asks the wallet to sign a one-time challenge and takes the address from the signature.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 
+/** The owner's public wallet address. Admin access and the treasury payout default to it. */
+export const ADMIN_DEFAULT = 'NQ20 9393 TV0B TTL5 R1X1 8DN6 P0CY 3C47 NHGR'
+
 /** Mainnet challenges say so, so a signature made for one network can never stand for the other */
 export const challengeText = (nonce: string, network: 'testnet' | 'mainnet' = 'testnet') => (network === 'mainnet' ? `Nimbles mainnet sign-in ${nonce}` : `Nimbles sign-in ${nonce}`)
 const PREFIX = '\x16Nimiq Signed Message:\n'

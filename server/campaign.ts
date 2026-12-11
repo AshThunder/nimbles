@@ -10,6 +10,7 @@ import { sameAddr, type Chain } from './chain'
 import { ApiError, type Engine } from './engine'
 import type { MatchRec, ProfileRec } from './store'
 import { earlyFee } from '../shared/rewards'
+import { ADMIN_DEFAULT } from './auth'
 import {
   BUDGET_NIM, CAMPAIGN_NAME, INVITES, LADDER, LADDER_CURVES_NIM, LEGACY_POOLS, POOL_IDS, POOL_LABEL, RULES, SEASON1_CAPS_NIM, SEASON2_CAPS_NIM,
   SEASON2_POOLS, TIMING, TOURNEY, campaignDay, campaignWindow, componentFactor, isLive, ladderPool, nimToLuna, runwayDays, trustOf, walletKey,
@@ -922,7 +923,7 @@ export function migrateV2(st: CampaignState, allocated: (p: PoolId) => number, n
   return { before, after: { ...st.caps }, legacyAllocated: legacy, heldLegacy }
 }
 
-export const ADMIN_DEFAULT = 'NQ20 9393 TV0B TTL5 R1X1 8DN6 P0CY 3C47 NHGR'
+export { ADMIN_DEFAULT }
 /** Admin wallets: ADMIN_ADDRESSES (comma separated) or the owner's wallet. Exact address match, never a prefix or suffix. */
 export function isAdmin(address: string, env: Record<string, string | undefined> = process.env) {
   const list = (env.ADMIN_ADDRESSES ?? ADMIN_DEFAULT).split(',').map((s) => s.trim()).filter(Boolean)

@@ -228,12 +228,12 @@ route('/m/:id', async (root, { id }) => {
     const what =
       m.mode === 'win'
         ? royale
-          ? `All ${m.players.length} lock <b>${m.stake} NIM</b>. The pot is <b>${m.stake * m.players.length} NIM</b>. ${m.config.payout === 'top3' && m.players.length >= 3 ? 'The top 3 split it 60 / 30 / 10' : 'The last one standing takes it'}, paid straight to their wallets after the 2% fee. If the match cannot finish, every stake comes back`
-          : `Both lock <b>${m.stake} NIM</b>. The winner is paid <b>${(m.stake * 2 * 0.98).toFixed(2)} NIM</b> straight to their wallet after the 2% fee. A draw returns both stakes`
+          ? `All ${m.players.length} lock <b>${m.stake} NIM</b>. The pot is <b>${m.stake * m.players.length} NIM</b>. ${m.config.payout === 'top3' && m.players.length >= 3 ? 'The top 3 split it 60 / 30 / 10' : 'The last one standing takes it'}, paid straight to their wallets after the 5% fee. If the match cannot finish, every stake comes back`
+          : `Both lock <b>${m.stake} NIM</b>. The winner is paid <b>${(m.stake * 2 * 0.95).toFixed(2)} NIM</b> straight to their wallet after the 5% fee. A draw returns both stakes`
         : m.mode === 'save'
         ? royale
-          ? `All ${m.players.length} lock <b>${m.stake} NIM</b>. The pot is <b>${m.stake * m.players.length} NIM</b>. ${m.config.payout === 'top3' && m.players.length >= 3 ? 'The top 3 split it 60 / 30 / 10' : 'The last one standing takes it'}, into locked savings jars. If the match cannot finish, every stake comes back`
-          : `Both lock <b>${m.stake} NIM</b>. Winner's <b>${m.stake * 2} NIM</b> goes into their locked savings jar. Draw returns both stakes`
+          ? `All ${m.players.length} lock <b>${m.stake} NIM</b>. The pot is <b>${m.stake * m.players.length} NIM</b>. ${m.config.payout === 'top3' && m.players.length >= 3 ? 'The top 3 split it 60 / 30 / 10' : 'The last one standing takes it'}, into locked savings jars after the 2.5% fee. If the match cannot finish, every stake comes back`
+          : `Both lock <b>${m.stake} NIM</b>. Winner's <b>${(m.stake * 2 * 0.975).toFixed(2)} NIM</b> goes into their locked savings jar after the 2.5% fee. Draw returns both stakes`
         : m.terms
           ? `Terms agreed: bill <b>${m.terms.bill} NIM</b>, ${m.terms.split === 'place' ? 'split by finishing place, last pays most' : `loser pays ${m.terms.loserPct}%`}. Each locks the most they could owe. Whatever is not owed comes back`
           : ''

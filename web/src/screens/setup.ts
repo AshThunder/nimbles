@@ -6,7 +6,7 @@ import { billOf, draftBody, draftOk, newDraft, termsActions, termsInput, termsLi
 import { GAMES, MIN_STAKE_NIM, STAKES, cleanStake, isSoon, fmtNim, type GameId, type Mode, type OppKind, type PipLevel } from '../../../shared/types'
 import { DEFAULT_CLOCK, type ClockId } from '../../../shared/blokadegame'
 import { toLuna } from '../../../shared/economy'
-import { saveFee } from '../../../shared/rewards'
+import { matchFee } from '../../../shared/rewards'
 
 const TOPICS = ['Space exploration', 'Football history', '90s cartoons', 'World capitals', 'Nollywood', 'Human body']
 const MODES: [Mode, string, string, string, string][] = [
@@ -62,7 +62,7 @@ route('/g/:id', (root, p) => {
   const place = () => (royale && st.mode === 'settle' ? st.seats : 0) // Splat Royale settles by finishing place
   const prize = () => {
     const pot = toLuna(st.stake) * players()
-    const net = pot - saveFee(pot)
+    const net = pot - (st.mode === 'save' || st.mode === 'win' ? matchFee(pot, st.mode) : 0)
     return fmtNim(royale && st.payout === 'top3' && players() >= 3 ? net - Math.floor((net * 30) / 100) - Math.floor((net * 10) / 100) : net)
   }
   /** Why this stake cannot be used, or ''. The balance is the only ceiling: there is no fixed maximum. */
@@ -126,7 +126,7 @@ route('/g/:id', (root, p) => {
   }
   const seatsBlock = () => `<div class="sec"><div class="lab">Players<small>${st.opp === 'pip' ? 'You and Nimos' : 'Up to this many'}</small></div><div class="seatrow" role="radiogroup" aria-label="Players">${[2, 3, 4, 5, 6].map((n) => `<button class="pc ${st.seats === n ? 'on' : ''}" data-act="seats" data-n="${n}" role="radio" aria-checked="${st.seats === n}">${st.seats === n ? ic('check') : ''}${n}</button>`).join('')}</div></div>${
     paid() && st.seats >= 3
-      ? `<div class="sec"><div class="lab">Prizes<small>after the 2% fee</small></div><div class="prz">${([['wta', 'Winner takes all'], ['top3', 'Top 3: 60/30/10']] as const).map(([k, n]) => `<button class="pc ${st.payout === k ? 'on' : ''}" data-act="payout" data-k="${k}">${st.payout === k ? ic('check') : ''}${n}</button>`).join('')}</div></div>`
+      ? `<div class="sec"><div class="lab">Prizes<small>after the ${st.mode === 'save' ? '2.5' : '5'}% fee</small></div><div class="prz">${([['wta', 'Winner takes all'], ['top3', 'Top 3: 60/30/10']] as const).map(([k, n]) => `<button class="pc ${st.payout === k ? 'on' : ''}" data-act="payout" data-k="${k}">${st.payout === k ? ic('check') : ''}${n}</button>`).join('')}</div></div>`
       : ''
   }`
   /** Match me: waiting challenges for this game and mode. Tap one to join it at its stake. */

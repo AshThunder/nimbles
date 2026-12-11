@@ -1,5 +1,5 @@
 // Owner-only admin page. The server checks the signed-in wallet on every admin call; this screen only shows what it returns.
-import { api } from '../api'
+import { api, type Treasury } from '../api'
 import { actions, esc, ic, keepScroll, pipImg, sfx, toast } from '../lib'
 import { go, route } from '../state'
 import { errBox, topbar } from '../ui'
@@ -15,6 +15,8 @@ route('/admin', async (root) => {
   let s: any = null
   let err = ''
   let busy = false
+  let tr: Treasury | null = null
+  let trBusy = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let filter = 'all'
   let hfilter = 'held'
@@ -27,6 +29,15 @@ route('/admin', async (root) => {
     return
   }
 
+  const treasuryCard = () => !tr ? '' : `<div class="card" style="padding:12px"><div class="lab" style="margin:0 0 8px">Treasury<small>Nimbles' 40% of every Win and Save fee</small></div>
+      <div class="kpis">
+        <div class="kpi"><span>Available</span><b>${nimS(tr.luna)}</b><span>NIM, held in escrow</span></div>
+        <div class="kpi"><span>Earned in total</span><b>${nimS(tr.earnedTotal)}</b><span>NIM</span></div>
+        <div class="kpi"><span>Withdrawn</span><b>${nimS(tr.withdrawnTotal)}</b><span>${tr.lastWithdrawAt ? 'last ' + when(tr.lastWithdrawAt) : 'nothing yet'}</span></div>
+      </div>
+      <div class="sm2" style="margin:8px 0">Pays to <span class="mono">${short(tr.address)}</span></div>
+      <button class="btn gold block" data-act="trwd" ${trBusy || tr.luna <= 0 ? 'disabled' : ''}>${trBusy ? 'Sending…' : tr.luna <= 0 ? 'Nothing to withdraw' : `Withdraw ${nimS(tr.luna)} NIM`}</button></div>`
+
   const campaignTab = () => {
     if (!c) return `<div class="center">${pipImg('think')}</div>`
     const lowPool = (p: any) => p.cap > 0 && p.remaining < p.cap * 0.2
@@ -37,6 +48,7 @@ route('/admin', async (root) => {
     const s1 = c.pools.filter((p: any) => p.legacy)
     const openOrphans = c.orphans.filter((o: any) => o.status === 'open')
     return `
+      ${treasuryCard()}
       <div class="row" style="gap:8px"><span class="chip" style="background:${c.live ? 'var(--green-tint)' : 'var(--raised)'}">${c.live ? 'Live' : 'Not live'}</span><span class="chip">Season ${c.season}</span><span class="sm2">${when(c.start)} to ${when(c.end - 1)}</span></div>
       <div class="card row" style="gap:10px;${c.paused ? 'background:var(--coral-tint)' : ''}"><span style="flex:1;font-weight:800">${c.paused ? 'Payouts paused' : 'Payouts running'}${c.pausedBy === 'env' ? '<br><span class="sm2">Paused by CAMPAIGN_PAUSED on the server</span>' : ''}</span><button class="btn ${c.paused ? 'gold' : 'ghost'} sm" data-act="pause" ${busy || c.pausedBy === 'env' ? 'disabled' : ''}>${ic(c.paused ? 'play' : 'pause', 's16')}${c.paused ? 'Resume' : 'Pause'}</button></div>
       ${c.alerts.length ? `<div class="lob">${c.alerts.slice(0, 5).map((a: any) => `<div class="alert">${ic('triangle-alert', 's16')} ${esc(a.msg)} <span class="sm2">${when(a.at)}</span></div>`).join('')}</div>` : ''}
@@ -121,6 +133,7 @@ route('/admin', async (root) => {
     try {
       if (tab === 'campaign') c = await api.adminCampaign()
       else s = await api.adminStats()
+      tr = await api.adminTreasury()
       err = ''
     } catch (e: any) { err = e.message }
     if (!root.isConnected) return
@@ -135,10 +148,20 @@ route('/admin', async (root) => {
     busy = false
     draw()
   }
+  const withdraw = async () => {
+    if (!tr || tr.luna <= 0 || trBusy) return
+    if (!confirm(`Withdraw ${nimS(tr.luna)} NIM from the treasury to ${short(tr.address)}?`)) return
+    trBusy = true
+    draw()
+    try { const r = await api.adminTreasuryWithdraw(); tr = r.treasury; err = ''; toast(`Sent ${nimS(r.luna)} NIM`); sfx('ui/confirm') } catch (e: any) { err = e.message; sfx('ui/error') }
+    trBusy = false
+    draw()
+  }
   draw()
   await load()
   actions(root, {
     back: () => go('/'),
+    trwd: () => void withdraw(),
     tab: (el) => { tab = el.dataset.k as typeof tab; sfx('ui/select'); draw(); void load() },
     filter: (el) => { filter = el.dataset.f!; draw() },
     pause: () => set({ paused: !c.paused }, c.paused ? 'Payouts resumed' : 'Payouts paused'),

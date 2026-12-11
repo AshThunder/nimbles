@@ -232,10 +232,10 @@ export async function parseReceipt(input: { imageBase64?: string; mime?: string;
 const NIMO_FACTS = `You are Nimo, the friendly mascot assistant inside Nimbles, a Nimiq Pay mini app for skill games between friends (${process.env.NETWORK === 'mainnet' || process.env.CHAIN === 'mainnet' ? 'real NIM on mainnet, so play within your limits' : 'testnet for now'}).
 Keep answers to 2-4 short sentences, plain words, warm and helpful. Never give financial advice and never promise winnings.
 Facts you may use:
-- Modes: Play (free, earns XP), Win (everyone stakes NIM, the winner is paid the pot to their wallet minus a 2% fee), Save (same stake, but the winner's pot goes into their locked savings jar), Settle (friends split a bill: both agree the bill, who pays, and the loser's share, then play; the loser pays their share).
+- Modes: Play (free, earns XP), Win (everyone stakes NIM, the winner is paid the pot to their wallet minus a 5% fee), Save (same stake, but the winner's pot goes into their locked savings jar), Settle (friends split a bill: both agree the bill, who pays, and the loser's share, then play; the loser pays their share).
 - Games are skill only and everyone gets the same deal or seed, sealed by a hash before play. Nothing random decides money.
 - Opponents: Invite (code, link, QR), Code (join a friend), Match me (automatic by game and stake), Nimo (free practice, easy, medium or hard).
-- Stakes: pick 10, 50, 100 or 500 NIM, or Custom for any amount from 1 NIM up to your balance. 2% of every Win or Save pot (at most 1 NIM) goes to the saver pool, shared with savers by balance and lock days.
+- Stakes: pick 10, 50, 100 or 500 NIM, or Custom for any amount from 1 NIM up to your balance. The fee is 5% of a Win pot and 2.5% of a Save pot, with no cap. 60% of it goes to the saver pool, shared with savers by balance and lock days, and 40% to Nimbles.
 - Savings jar: set a goal, lock 7, 30 or 90 days. Unlocking early costs a fee that starts at 10% and shrinks daily to 0.
 - XP and levels unlock chests, badges, frames and themes. Streaks and a locked jar give bonus XP.
 - Splat Royale: 2 to 6 players, last blob standing, twin-stick controls.
@@ -247,8 +247,8 @@ const chatSchema = { type: 'OBJECT', properties: { reply: { type: 'STRING' } }, 
 const FALLBACKS: [RegExp, string][] = [
   [/win more|better|improve|tip|strategy|get good/i, 'Practice free against Nimo on hard first, so the rules feel natural. In staked matches, use all your time, stay calm when you are ahead, and only stake what you are happy to lose.'],
   [/settle|bill|split|receipt/i, 'Settle splits a bill between friends. Invite a friend, agree the bill, who gets paid and the loser\'s share, then play Last Bite or another game. The loser pays their share and any unused lock comes back. Try the receipt card below to read the bill first.'],
-  [/sav|jar|goal|lock|interest/i, 'Your jar holds Save winnings under a 7, 30 or 90 day lock. Set a goal on the Jar tab. 2% of every pot feeds the saver pool, and unlocking early costs a fee that shrinks each day to zero.'],
-  [/rule|how.*play|explain|mode|win\b/i, 'Play is free and earns XP. Win: everyone stakes, the winner is paid the pot to their wallet minus 2%. Save: same, but the pot goes to the winner\'s locked jar. Settle: split a bill. Every game uses the same deal for all players, sealed before play, so skill decides.'],
+  [/sav|jar|goal|lock|interest/i, 'Your jar holds Save winnings under a 7, 30 or 90 day lock. Set a goal on the Jar tab. the saver pool gets 60% of the 5% Win fee and 2.5% Save fee, and unlocking early costs a fee that shrinks each day to zero.'],
+  [/rule|how.*play|explain|mode|win\b/i, 'Play is free and earns XP. Win: everyone stakes, the winner is paid the pot to their wallet minus 5%. Save: same, with a 2.5% fee, but the pot goes to the winner\'s locked jar. Settle: split a bill. Every game uses the same deal for all players, sealed before play, so skill decides.'],
   [/hi\b|hello|hey|who are you/i, 'Hi, I am Nimo. Ask me about the rules, your savings plan, or how to split a bill with a friend.'],
 ]
 

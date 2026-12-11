@@ -22,14 +22,24 @@ export function earlyFee(jarLuna: number, lockStartAt: number, unlockAt: number,
 }
 
 // ---- saver interest pool ----
-/** Every Save win puts this share of the pot in the pool, up to the cap. */
-export const POOL_FEE_PCT = 0.02
-export const POOL_FEE_CAP = 1 * LUNA
-/** Each UTC day the pool pays out this share of itself, never more than the cap. */
+/** Match fee, uncapped: 5% of a Win pot, 2.5% of a Save pot (savers pay half). Settle, Play and draws pay nothing. */
+export const FEE_PCT_WIN = 5
+export const FEE_PCT_SAVE = 2.5
+/** The fee is split 60% to the saver pool, 40% to Nimbles. Savers always get the larger share. */
+export const FEE_POOL_PCT = 60
+export const FEE_TREASURY_PCT = 40
+/** Each UTC day the pool pays out this share of itself. There is no fixed daily ceiling (POOL_DAILY_CAP_NIM can set one). */
 export const POOL_DAILY_PCT = 0.05
-export const POOL_DAILY_CAP = 2 * LUNA
 
-export const saveFee = (pot: number) => Math.max(0, Math.min(POOL_FEE_CAP, Math.floor(pot * POOL_FEE_PCT)))
+/** The fee on a pot, in whole luna. Integer math, so 5% and 2.5% never drift on float error. */
+export const matchFee = (pot: number, mode: 'win' | 'save') =>
+  Math.max(0, Math.floor(Math.floor(pot) * (mode === 'save' ? 25 : 50) / 1000))
+/** Splits a fee between Nimbles and the saver pool with no luna lost: pool + treasury always equals the fee. */
+export const splitFee = (fee: number) => {
+  const total = Math.max(0, Math.floor(fee))
+  const treasury = Math.floor((total * FEE_TREASURY_PCT) / 100)
+  return { pool: total - treasury, treasury }
+}
 
 /** XP boost for savers: +5% of share for every 5 levels, up to +25%. */
 export const SAVER_BOOST_STEP = 5
@@ -42,8 +52,8 @@ export const BOOST_TOTAL_MAX = 40
 export const poolWeight = (jarLuna: number, lockDays: number, boostPct: number) =>
   jarLuna > 0 ? BigInt(Math.floor(jarLuna)) * BigInt(lockDays) * BigInt(100 + Math.max(0, Math.min(BOOST_TOTAL_MAX, boostPct))) : 0n
 
-/** Splits one day's payout in proportion to weight. Floors every share, so the total never goes past the day's amount or the pool. */
-export function poolDay(poolLuna: number, weights: Record<string, bigint>, cap = POOL_DAILY_CAP, pct = POOL_DAILY_PCT) {
+/** Splits one day's payout in proportion to weight. The day is a share of the pool, capped only by the pool (and an optional cap). Floors every share, so the total never goes past the day's amount or the pool. */
+export function poolDay(poolLuna: number, weights: Record<string, bigint>, cap = Number.POSITIVE_INFINITY, pct = POOL_DAILY_PCT) {
   const day = Math.max(0, Math.min(cap, Math.floor(poolLuna * pct), poolLuna))
   const total = Object.values(weights).reduce((s, w) => s + w, 0n)
   const shares: Record<string, number> = {}

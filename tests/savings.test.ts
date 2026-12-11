@@ -124,21 +124,30 @@ test('after the lock ends the jar withdraws free, and an empty jar lets the tier
 })
 
 // ---------------- saver pool ----------------
-import { levelBoostPct, poolDay, poolWeight, saveFee } from '../shared/rewards'
+import { levelBoostPct, matchFee, poolDay, poolWeight, splitFee } from '../shared/rewards'
 
-test('save fee is 2% of the pot, capped at 1 NIM', () => {
-  assert.equal(saveFee(400000), 8000)
-  assert.equal(saveFee(100 * 1e5), 1e5)
-  assert.equal(saveFee(10_000 * 1e5), 1e5)
-  assert.equal(saveFee(0), 0)
-  assert.equal(saveFee(1), 0)
+test('match fee: 5% on Win, 2.5% on Save, uncapped, split 60/40 with no luna lost', () => {
+  assert.equal(matchFee(400000, 'win'), 20000)
+  assert.equal(matchFee(400000, 'save'), 10000)
+  assert.equal(matchFee(10_000 * 1e5, 'win'), 50_000_000, 'no cap: 500 NIM on a 10,000 NIM pot')
+  assert.equal(matchFee(10_000 * 1e5, 'save'), 25_000_000)
+  assert.equal(matchFee(0, 'win'), 0)
+  assert.equal(matchFee(19, 'win'), 0)
+  assert.equal(matchFee(20, 'win'), 1)
+  assert.deepEqual(splitFee(20000), { pool: 12000, treasury: 8000 })
+  assert.deepEqual(splitFee(0), { pool: 0, treasury: 0 })
+  for (const f of [1, 2, 3, 7, 99, 12345, 25_000_000]) {
+    const s = splitFee(f)
+    assert.equal(s.pool + s.treasury, f)
+    assert.ok(s.pool >= f * 0.6, 'savers always get at least 60%')
+  }
 })
 
 test('saver boost: +5% per 5 levels, capped at +25%', () => {
   assert.deepEqual([1, 4, 5, 9, 10, 24, 25, 40].map(levelBoostPct), [0, 0, 5, 5, 10, 20, 25, 25])
 })
 
-test('daily pool payout is proportional, capped, floored and never negative', () => {
+test('daily pool payout is proportional, uncapped by default, floored and never negative', () => {
   const w = { a: poolWeight(1_000_000, 90, 0), b: poolWeight(1_000_000, 30, 0), c: poolWeight(500_000, 30, 25) }
   const d = poolDay(1_000_000, w, 200_000, 0.05)
   assert.equal(d.day, 50_000)
@@ -148,8 +157,11 @@ test('daily pool payout is proportional, capped, floored and never negative', ()
   // a boosted saver earns more than an unboosted one with the same balance and lock
   const e = poolDay(1_000_000, { x: poolWeight(1_000_000, 30, 25), y: poolWeight(1_000_000, 30, 0) }, 200_000, 0.05)
   assert.ok(e.shares.x > e.shares.y)
-  // the daily cap holds on a huge pool
+  // an explicit cap still holds on a huge pool
   assert.equal(poolDay(10_000 * 1e5, w, 200_000, 0.05).day, 200_000)
+  // with no cap the day is 5% of the pool, however big it is
+  assert.equal(poolDay(10_000 * 1e5, w).day, 50_000_000)
+  assert.equal(poolDay(10_000 * 1e5, w, undefined, 0.05).day, 50_000_000)
   // an empty pool or no savers pays nothing, and nothing is negative
   assert.equal(poolDay(0, w).paid, 0)
   assert.equal(poolDay(1_000_000, {}).paid, 0)

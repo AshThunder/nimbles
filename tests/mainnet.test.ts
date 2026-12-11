@@ -95,13 +95,14 @@ test('mainnet and testnet keep separate folders, and a database cannot cross net
   assert.equal(m.db.network, 'mainnet')
 })
 
-test('liabilities add up jars, pool, live stakes and unsent payouts', () => {
+test('liabilities add up jars, pool, treasury, live stakes and unsent payouts', () => {
   const store = new Store(tmp(), false, 'mainnet')
   const e = new Engine(store, new MockChain())
   store.db.profiles.a = { address: 'a', name: 'a', jarLuna: 300 } as any
   store.db.profiles.b = { address: 'b', name: 'b', jarLuna: 200 } as any
   store.db.pool = { luna: 50 }
+  store.db.treasury = { luna: 25 }
   store.db.matches.m1 = { status: 'funding', players: [{ funded: true, escrowed: 1000 }, { funded: false, escrowed: 1000 }, { funded: true, isBot: true, escrowed: 0 }] } as any
   store.db.matches.m2 = { status: 'settled', players: [], settlement: { payouts: [{ luna: 70 }, { luna: 30, tx: 'x' }] } } as any
-  assert.deepEqual(e.liabilities(), { jars: 500, pool: 50, live: 1000, unpaid: 70, orphans: 0, total: 1620 })
+  assert.deepEqual(e.liabilities(), { jars: 500, pool: 50, treasury: 25, live: 1000, unpaid: 70, orphans: 0, total: 1645 })
 })

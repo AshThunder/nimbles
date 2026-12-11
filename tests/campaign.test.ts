@@ -333,7 +333,7 @@ test('admin: only the owner wallet, exact match, on every admin call', async () 
   const tu = await login(addr(91))
   const ta = await login(ADMIN)
   assert.equal((await call(tu, 'GET', '/admin/me')).j.admin, false)
-  for (const [m, p] of [['GET', '/admin/campaign'], ['POST', '/admin/campaign'], ['GET', '/admin/stats']]) assert.equal((await call(tu, m, p, m === 'POST' ? { paused: false } : undefined)).status, 403)
+  for (const [m, p] of [['GET', '/admin/campaign'], ['POST', '/admin/campaign'], ['GET', '/admin/stats'], ['GET', '/admin/treasury'], ['POST', '/admin/treasury/withdraw']]) assert.equal((await call(tu, m, p, m === 'POST' ? { paused: false } : undefined)).status, 403)
   assert.equal((await call(null, 'GET', '/admin/stats')).status, 401)
   const v = (await call(ta, 'GET', '/admin/campaign')).j
   assert.equal(v.season, 2)

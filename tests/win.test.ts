@@ -50,8 +50,9 @@ test('stakes are open: any amount from 1 NIM, no list and no fixed maximum, roun
   else process.env.MAX_STAKE_NIM = prev
 })
 
-test('Win duel: the winner is paid to their wallet, pot minus 2%, nothing goes to the jar', async () => {
+test('Win duel: the winner is paid to their wallet, pot minus 5%, 60/40 to savers and Nimbles, nothing goes to the jar', async () => {
   const A = addr(2), B = addr(3)
+  const poolBefore = eng().pool.luna, treasuryBefore = eng().treasury.luna
   const ta = await login(A, 'Ada'), tb = await login(B, 'Bisi')
   const c = (await call(ta, 'POST', '/matches', { game: 'trivia', mode: 'win', stake: 2, opp: 'invite', config: { topic: 'Science', count: 5 } })).j
   assert.equal(c.mode, 'win')
@@ -70,11 +71,13 @@ test('Win duel: the winner is paid to their wallet, pot minus 2%, nothing goes t
   assert.equal(end.status, 'settled')
   assert.equal(end.settlement.winner, A)
   assert.deepEqual(end.settlement.jarCredit, {})
-  assert.equal(end.settlement.fee, 8000)
+  assert.equal(end.settlement.fee, 20000, '5% of the 4 NIM pot')
+  assert.equal(eng().treasury.luna - treasuryBefore, 8000, '40% to Nimbles')
+  assert.equal(eng().pool.luna - poolBefore, 12000, '60% to the saver pool')
   const prize = end.settlement.payouts.filter((p: any) => p.kind === 'prize')
   assert.equal(prize.length, 1)
   assert.equal(prize[0].to, A)
-  assert.equal(prize[0].luna, 392000)
+  assert.equal(prize[0].luna, 380000)
   assert.equal((await call(ta, 'GET', '/me')).j.jarLuna, 0, 'a Win never touches the jar')
 })
 

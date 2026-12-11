@@ -191,6 +191,11 @@ export async function createApp(opts: { dataDir?: string; persist?: boolean } = 
         await campaign.adminSet(await readBody(req, 4096))
         return send(res, 200, await campaign.adminView())
       }
+      if (method === 'GET' && path === '/admin/treasury') return send(res, 200, engine.treasuryInfo())
+      if (method === 'POST' && path === '/admin/treasury/withdraw') {
+        limit('trw:' + me, 5, 60_000)
+        return send(res, 200, await engine.withdrawTreasury())
+      }
       if (method === 'GET' && path === '/admin/stats') return send(res, 200, appStats(store.db))
       throw new ApiError(404, 'Not found')
     }
@@ -316,7 +321,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         const bal = await app.chain.balance()
         const l = app.engine.liabilities()
         const nim = (n: number) => (n / 1e5).toFixed(2)
-        console.log(`[escrow] ${app.chain.network} balance ${nim(bal)} NIM, owed ${nim(l.total)} (jars ${nim(l.jars)}, pool ${nim(l.pool)}, live stakes ${nim(l.live)}, unsent ${nim(l.unpaid)}, orphan deposits ${nim(l.orphans)}), float ${nim(bal - l.total)}`)
+        console.log(`[escrow] ${app.chain.network} balance ${nim(bal)} NIM, owed ${nim(l.total)} (jars ${nim(l.jars)}, pool ${nim(l.pool)}, treasury ${nim(l.treasury)}, live stakes ${nim(l.live)}, unsent ${nim(l.unpaid)}, orphan deposits ${nim(l.orphans)}), float ${nim(bal - l.total)}`)
         if (bal < l.total) console.error(`[escrow] SHORTFALL of ${nim(l.total - bal)} NIM: the escrow holds less than it owes. Top it up.`)
       } catch (e: any) { console.error('[escrow] balance check failed:', e?.message) }
     }
