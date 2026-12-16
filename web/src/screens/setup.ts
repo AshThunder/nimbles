@@ -74,7 +74,7 @@ route('/g/:id', (root, p) => {
     return ''
   }
   const valid = () => {
-    if (st.opp === 'join') return st.code.replace(/[^A-Za-z0-9]/g, '').length >= 7
+    if (st.opp === 'join') return /^(NMB)?[A-Z0-9]{4}$/i.test(st.code.replace(/[^A-Za-z0-9]/g, '')) // NMB-XXXX or the short code XXXX
     if (stakeErr()) return false
     if (st.mode === 'settle') return draftOk(st.d)
     if (id === 'trivia') return st.topic.trim().length >= 2
@@ -116,7 +116,7 @@ route('/g/:id', (root, p) => {
   }
   const oppBlock = () => {
     const hint = st.opp === 'join'
-      ? `<div class="field">${ic('scan-line')}<input id="code" class="field" placeholder="Enter code, like NMB-XXXX" value="${esc(st.code)}" maxlength="9" autocapitalize="characters" autocomplete="off" style="border:0;box-shadow:none;height:48px;padding:0"></div>`
+      ? `<div class="field">${ic('scan-line')}<input id="code" class="field" placeholder="Enter code, like TZ8Q" value="${esc(st.code)}" maxlength="9" autocapitalize="characters" autocomplete="off" style="border:0;box-shadow:none;height:48px;padding:0"></div>`
       : st.opp === 'pip' && st.mode === 'play' ? '<div class="hint">Free practice against Nimo. Earns XP and badges, never NIM. Showdown prizes come from staked games against real players</div>' : `<div class="hint">${st.opp === 'invite' && st.challenge ? `Only ${esc(st.challenge.name)} gets this challenge` : st.opp === 'auto' && royale ? 'Matched with others, starts with 2 or more' : HINT[st.opp]}</div>`
     return `<div class="sec"><div class="lab">Opponent</div>${chips()}${hint}</div>${st.opp === 'auto' && !royale ? openBlock() : ''}${
       st.opp === 'pip' && st.mode === 'play'

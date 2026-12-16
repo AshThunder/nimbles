@@ -1,3 +1,4 @@
+import { claimSheet, handleLine, usernameActions, usernameCard, ust, wireUsername } from './username'
 import { api, type MatchView } from '../api'
 import { board } from '../games/sudoku'
 import { actions, avatar, blokadePlace, confetti, esc, glyph, GLYPH_BG, ic, isMuted, lvBadge, pipImg, setBlokadePlace, setMuted, sfx, shortAddr, tap, toast, $ } from '../lib'
@@ -287,8 +288,9 @@ route('/me', (root) => {
   const draw = () => {
     const me = S.me
     root.innerHTML = `${topbar('You', 'back', '<span style="width:40px"></span>')}<div class="scroll" style="gap:14px">
-      <div class="card" style="display:flex;gap:14px;align-items:center"><div class="pav" style="position:relative;width:64px;height:64px">${avatar(me.avatar, 'av', me.style?.frame)}</div><div style="flex:1"><b style="font-size:20px">${esc(me.name)}</b><div class="mono" style="font-size:12px;color:var(--muted)">${shortAddr(me.address)}</div><div style="margin-top:4px;display:flex;gap:6px;align-items:center">${lvBadge(me.level, 22)}<span style="font-size:13px;color:var(--ink2)">${me.xp} XP · ${me.wins} wins / ${me.played} played</span></div></div></div>
-      <div class="lab" style="margin:0">Name</div><input id="nm" class="field" value="${esc(me.name)}" maxlength="16" autocomplete="off">
+      <div class="card" style="display:flex;gap:14px;align-items:center"><div class="pav" style="position:relative;width:64px;height:64px">${avatar(me.avatar, 'av', me.style?.frame)}</div><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><b style="font-size:20px;line-height:24px">${esc(me.name)}</b>${handleLine()}<div style="margin-top:4px;display:flex;gap:6px;align-items:center">${lvBadge(me.level, 22)}<span style="font-size:13px;color:var(--ink2)">${me.xp} XP · ${me.wins} wins / ${me.played} played</span></div></div></div>
+      ${usernameCard()}
+      <div class="lab" style="margin:0">Display name</div><input id="nm" class="field" value="${esc(me.name)}" maxlength="16" autocomplete="off">
       <div class="lab" style="margin:0">Avatar</div><div style="display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px">${AVATARS.map((a) => `<button data-act="av" data-a="${a}" aria-label="${a}" style="position:relative;border-radius:50%;padding:0;${me.avatar === a ? 'outline:3px solid var(--ink);outline-offset:1px' : ''}">${avatar(a, 'av')}${me.avatar === a ? `<span class="ck" style="position:absolute;right:-2px;bottom:-2px;width:16px;height:16px;border-radius:8px;background:var(--ink);color:var(--gold);display:grid;place-items:center">${ic('check', 's12')}</span>` : ''}</button>`).join('')}</div>
       ${styleBlock(me)}
       <div class="opt ${isMuted() ? '' : 'on'}" data-act="mute" role="switch" aria-checked="${!isMuted()}" tabindex="0" style="min-height:52px"><span class="ic" style="width:36px;height:36px">${ic(isMuted() ? 'volume-x' : 'volume-2', 's20')}</span><span class="tx"><span class="n">Sound</span><span class="m">${isMuted() ? 'Off' : 'On'}</span></span>${isMuted() ? '<span class="ring"></span>' : `<span class="ck">${ic('check')}</span>`}</div>
@@ -296,9 +298,11 @@ route('/me', (root) => {
       <div class="card flat" style="font-size:13px;line-height:19px;color:var(--ink2)"><div class="row"><b style="color:var(--ink)">Wallet</b><span class="sp"></span><span class="mono">${S.wallet.kind === 'nimiq-pay' ? 'Nimiq Pay' : 'Preview'}</span></div><div class="row"><b style="color:var(--ink)">Network</b><span class="sp"></span><span class="mono">${esc(S.wallet.network)} (server: ${esc(S.cfg.network)}${S.cfg.mock ? ', mock chain' : ''})</span></div><div class="row"><b style="color:var(--ink)">AI</b><span class="sp"></span><span class="mono">${S.cfg.ai.gemini ? 'Gemini' : 'Built-in bank'}</span></div></div>
       <button class="btn ghost block" data-act="friends">${ic('users', 's20')}Friends</button>
       ${isAdminMe ? `<button class="btn ghost block" data-act="admin">${ic('chart-column', 's20')}Admin</button>` : ''}
-      <button class="btn ghost block" data-act="credits">${ic('heart', 's20')}Credits</button></div>`
+      <button class="btn ghost block" data-act="credits">${ic('heart', 's20')}Credits</button></div>${claimSheet()}`
   }
   let isAdminMe = false
+  ust.open = false
+  wireUsername(root)
   draw()
   void api.adminMe().then((r) => { if (r.admin && root.isConnected) { isAdminMe = true; draw() } }).catch(() => {})
   root.addEventListener('change', async (e) => {
@@ -309,6 +313,7 @@ route('/me', (root) => {
     }
   })
   actions(root, {
+    ...usernameActions(root, () => draw()),
     back: () => go('/'),
     av: async (el) => {
       S.me = { ...S.me, ...(await api.setMe({ avatar: el.dataset.a })) }

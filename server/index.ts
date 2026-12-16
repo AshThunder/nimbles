@@ -132,6 +132,15 @@ export async function createApp(opts: { dataDir?: string; persist?: boolean } = 
       return send(res, 200, { day: new Date().toISOString().slice(0, 10), size: p.size, puzzle: p.puzzle })
     }
 
+    // Add to calendar: a public .ics for a scheduled challenge (calendar apps fetch it without a session)
+    if (method === 'GET' && (m = path.match(/^\/ics\/([A-Za-z0-9-]{4,12})(?:\.ics)?$/))) {
+      limit('ics:' + ip, 30, 60_000)
+      const base = process.env.PUBLIC_URL || 'https://' + String(req.headers['x-forwarded-host'] ?? req.headers.host ?? 'nimbles-mainnet.fly.dev')
+      const f = engine.arena.ics(m[1], base)
+      res.writeHead(200, { 'content-type': 'text/calendar; charset=utf-8', 'content-disposition': 'attachment; filename="' + f.name + '"', 'cache-control': 'no-store' })
+      return res.end(f.body)
+    }
+
     const me = engine.auth(tok)
     limit('u:' + me, 600, 60_000)
     limit('ip:' + ip, 1500, 60_000)
@@ -159,7 +168,37 @@ export async function createApp(opts: { dataDir?: string; persist?: boolean } = 
       return send(res, 200, campaign.registerTourney(me, m[1], { dev: dev ? signals.hash('dev', dev) : undefined, ip: ip !== '?' ? signals.hash('ip', ip) : undefined }))
     }
     // a light poll every screen runs: friend challenges waiting for me, and my current tournament match
-    if (method === 'GET' && path === '/challenges') return send(res, 200, { challenges: social.challenges(me), tourney: campaign.myTourneyMatch(me), serverNow: Date.now() })
+    if (method === 'GET' && path === '/challenges') return send(res, 200, { challenges: social.challenges(me), tourney: campaign.myTourneyMatch(me), rematch: engine.arena.incoming(me), alerts: engine.arena.alerts(me), serverNow: Date.now() })
+    // presence: the app says when it goes to the background, so Play now challenges hide at once
+    if (method === 'POST' && path === '/presence') {
+      const b = await readBody(req, 256)
+      if (b?.away === true) engine.arena.away(me)
+      return send(res, 200, { ok: true })
+    }
+    // ----- usernames -----
+    if (method === 'GET' && path === '/username/check') { limit('unc:' + me, 120, 60_000); return send(res, 200, engine.arena.check(me, q.get('u'))) }
+    if (method === 'POST' && path === '/me/username') {
+      limit('unm:' + me, 10, 60_000)
+      const b = await readBody(req, 1024)
+      return send(res, 200, engine.arena.claim(me, b?.username))
+    }
+    // ----- Match me board -----
+    if (method === 'GET' && path === '/board') return send(res, 200, engine.arena.board(me, q.get('game') || undefined))
+    if (method === 'POST' && path === '/board') {
+      limit('create:' + me, 20, 60_000)
+      return send(res, 200, await engine.arena.post(me, await readBody(req, 4096)))
+    }
+    if (method === 'POST' && path === '/board/join') {
+      limit('bjoin:' + me, 60, 60_000)
+      const b = await readBody(req, 1024)
+      return send(res, 200, await engine.arena.boardJoin(me, String(b?.code ?? '')))
+    }
+    // ----- challenge links and spectating -----
+    if (method === 'GET' && (m = path.match(/^\/c\/([A-Za-z0-9-]{4,12})$/))) { limit('land:' + me, 60, 60_000); return send(res, 200, engine.arena.landing(me, m[1])) }
+    if (method === 'GET' && (m = path.match(/^\/watch\/([a-f0-9]+)$/))) {
+      const shot = q.get('shot')
+      return send(res, 200, engine.arena.watch(me, m[1], shot === null ? undefined : Number(shot)))
+    }
     if (method === 'POST' && path === '/showdown/jar/withdraw') {
       limit('sdwd:' + me, 5, 60_000)
       const b = await readBody(req, 1024)
@@ -235,6 +274,9 @@ export async function createApp(opts: { dataDir?: string; persist?: boolean } = 
         if (action === 'progress') return send(res, 200, engine.progress(me, id, Number(b.score)))
         if (action === 'result') return send(res, 200, engine.result(me, id, b))
         if (action === 'move') return send(res, 200, engine.move(me, id, b))
+        if (action === 'arrive') return send(res, 200, engine.arena.arrive(me, id))
+        if (action === 'unbook') return send(res, 200, engine.arena.unbook(me, id))
+        if (action === 'rematch') { limit('rm:' + me, 40, 60_000); return send(res, 200, await engine.arena.rematch(me, id, b)) }
       }
     }
     if (method === 'POST' && path === '/vault/solve') return send(res, 200, engine.vaultSolve(me, (await readBody(req, 4096)).grid))

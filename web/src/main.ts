@@ -1,4 +1,5 @@
 import './style.css'
+import './features.css'
 import { api, setToken, setReauth, ApiErr } from './api'
 import { connect, adoptVerified, ConnectError, sameAddress, deepLink } from './wallet'
 import { S, go, render } from './state'
@@ -11,6 +12,7 @@ import './screens/jar'
 import './screens/chests'
 import './screens/social'
 import './screens/admin'
+import './screens/board'
 import { netBadge, refreshBalance, openBalanceDialog } from './ui'
 import { startChallengePoll } from './notify'
 
@@ -63,6 +65,8 @@ async function boot(opts: { userTap?: boolean } = {}) {
   // ?join=NMB-XXXX becomes a hash route so links from outside Nimiq Pay still land on the right screen
   const q = new URLSearchParams(location.search)
   if (q.get('join')) location.hash = '/join/' + q.get('join')
+  // ?c=CODE: a challenge link (Nimiq Pay keeps the query of a mini-app link, not the hash)
+  if (q.get('c') && !location.hash.startsWith('#/c/')) location.hash = '/c/' + q.get('c')!.replace(/[^A-Za-z0-9-]/g, '')
   const inv = q.get('invite') || q.get('friend') // ?friend= kept for links already shared
   if (inv) location.hash = '/friend/' + inv
   if (location.pathname.replace(/\/$/, '') === '/admin' && !location.hash) location.hash = '/admin'

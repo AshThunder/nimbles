@@ -1,6 +1,6 @@
 // Friend challenges and tournament matches, seen from any screen. Before this, a challenge only showed up on the
 // Friends tab (and only while it was open), so most challenges ran out with the friend never knowing.
-import { api, type Challenge } from './api'
+import { api, type Alert, type Challenge, type RematchIn } from './api'
 import { esc, sfx } from './lib'
 import { go } from './state'
 import { setChallengeCount } from './ui'
@@ -10,7 +10,7 @@ const POLL_MS = 15_000
 const dismissed = new Set<string>(JSON.parse(sessionStorage.getItem('nb:dismissed') ?? '[]'))
 let timer: ReturnType<typeof setTimeout> | undefined
 let bar: HTMLDivElement | null = null
-let last: { challenges: Challenge[]; tourney: { id: string; tourney: string } | null } = { challenges: [], tourney: null }
+let last: { challenges: Challenge[]; tourney: { id: string; tourney: string } | null; rematch: RematchIn[]; alerts: Alert[] } = { challenges: [], tourney: null, rematch: [], alerts: [] }
 let seen = new Set<string>()
 
 const onMatchScreen = () => /^#\/m\//.test(location.hash)
@@ -23,9 +23,20 @@ function paint() {
   // the Friends tab shows a count too
   setChallengeCount(last.challenges.length)
   document.querySelectorAll<HTMLElement>('[data-badge="friends"]').forEach((el) => { el.textContent = last.challenges.length ? String(last.challenges.length) : '' })
-  if (onMatchScreen() || (!c && !t)) { bar.hidden = true; return }
+  // a rematch request, a rival who joined your Play now challenge, or a booked room that opened
+  const rq = last.rematch.find((x) => !dismissed.has('r:' + x.id + ':' + x.until))
+  const al = last.alerts.find((x) => !dismissed.has('a:' + x.id + ':' + x.kind))
+  if (onMatchScreen() || (!c && !t && !rq && !al)) { bar.hidden = true; return }
   bar.hidden = false
-  if (t) {
+  if (rq) {
+    const game = GAMES[rq.game as GameId]?.name ?? rq.game
+    bar.innerHTML = `<span class="t"><b>${esc(rq.from.handle || rq.from.name)} wants a ${rq.kind === 'double' ? 'double' : 'rematch'}</b><span>${esc(game)} · ${rq.stake ? rq.stake + ' NIM' : 'Free'}${rq.chain ? ' · double ' + rq.chain + ' of 3' : ''}</span></span><button class="btn gold sm" data-cb="open" data-id="${esc(rq.id)}">Open</button><button class="btn ghost sm" data-cb="hide" data-id="r:${esc(rq.id)}:${rq.until}">Not now</button>`
+  } else if (al) {
+    const game = GAMES[al.game as GameId]?.name ?? al.game
+    bar.innerHTML = al.kind === 'joined'
+      ? `<span class="t"><b>${esc(al.who)} joined your challenge</b><span>${esc(game)} · lock in to start</span></span><button class="btn gold sm" data-cb="open" data-id="${esc(al.id)}">Lock in</button><button class="btn ghost sm" data-cb="hide" data-id="a:${esc(al.id)}:joined">Later</button>`
+      : `<span class="t"><b>Your match room is open</b><span>${esc(game)} with ${esc(al.who)} · tap I am here</span></span><button class="btn gold sm" data-cb="open" data-id="${esc(al.id)}">Go</button><button class="btn ghost sm" data-cb="hide" data-id="a:${esc(al.id)}:room">Later</button>`
+  } else if (t) {
     bar.innerHTML = `<span class="t"><b>${esc(t.tourney)}</b><span>Your knockout match is ready. Lock in before the round ends</span></span><button class="btn gold sm" data-cb="open" data-id="${esc(t.id)}">Open</button><button class="btn ghost sm" data-cb="hide" data-id="t:${esc(t.id)}">Later</button>`
   } else if (c) {
     const game = GAMES[c.game as GameId]?.name ?? c.game
@@ -39,10 +50,11 @@ async function poll() {
   if (document.visibilityState !== 'hidden') {
     try {
       const r = await api.challenges()
-      last = { challenges: r.challenges, tourney: r.tourney }
-      const fresh = r.challenges.filter((x) => !seen.has(x.id))
+      last = { challenges: r.challenges, tourney: r.tourney, rematch: r.rematch ?? [], alerts: r.alerts ?? [] }
+      const keys = [...r.challenges.map((x) => x.id), ...last.rematch.map((x) => 'r' + x.id + x.until), ...last.alerts.map((x) => 'a' + x.id + x.kind)]
+      const fresh = keys.filter((x) => !seen.has(x))
       if (fresh.length) sfx('ui/open')
-      seen = new Set(r.challenges.map((x) => x.id))
+      seen = new Set(keys)
       paint()
     } catch { /* offline or signed out: try again later */ }
   }
@@ -77,6 +89,9 @@ export function startChallengePoll() {
     }
   })
   window.addEventListener('hashchange', paint)
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void poll() })
+  // presence for Play now challenges: every signed-in call marks you online, so the 15 s poll keeps it fresh for free.
+  // Going to the background tells the server at once, so nobody waits on a host who left.
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void poll(); else void api.presence(true).catch(() => {}) })
+  window.addEventListener('pagehide', () => { void api.presence(true).catch(() => {}) })
   void poll()
 }

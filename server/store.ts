@@ -48,6 +48,8 @@ export type ProfileRec = {
   friendIn?: string[] // requests waiting for this player to accept
   friendOut?: string[] // requests this player sent
   invitedBy?: string // set once, when a brand new player adds a friend code before their first match
+  username?: string // unique, case-insensitive @handle (optional)
+  usernameAt?: number // when it was last claimed or changed
   cjar?: { luna: number; unlockAt: number; startAt: number } // Nimbles Showdown locked rewards, held in the campaign wallet
 }
 
@@ -85,7 +87,11 @@ export type MatchRec = Omit<PublicMatch, 'seed' | 'players'> & {
   paying?: Record<string, number> // when each seat said its wallet was sending (the funding window waits a little for it)
   payFails?: Record<string, number> // how many times each seat's wallet failed before sending (Nimiq Pay busy); each gives the seat a little more time, up to a cap
   scannedAt?: number // last time the escrow was scanned for this match's deposits
+  rematch?: RematchRec // the latest rematch or double offer made from this (settled) match
+  afford?: Record<string, { luna: number; at: number }> // spendable balance each player's wallet reported on the result screen
 }
+
+export type RematchRec = { from: string; to: string; kind: 'same' | 'double'; stake: number; chain: number; at: number; until: number; status: 'open' | 'accepted' | 'declined' | 'cancelled'; decidedAt?: number; matchId?: string }
 
 export type OrphanDeposit = { hash: string; match: string; from: string; owner: string | null; luna: number; at: number; why: string; status: 'open' | 'refunded' | 'dismissed'; refundTx?: string; error?: string }
 

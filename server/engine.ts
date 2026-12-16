@@ -15,6 +15,7 @@ import { chessMove, chessResign, chessScore, chessTick, chessTimeUp, initChess, 
 import { initPool, poolResign, poolScore, poolShot, poolTick, poolTimeUp, type PoolLive } from '../shared/poolgame'
 import { blokadeMove, blokadeResign, blokadeScore, blokadeTick, DEFAULT_CLOCK, initBlokade, isClockId, type BlokadeLive } from '../shared/blokadegame'
 import { SplatRuns } from './splat'
+import { Arena } from './arena'
 import { splatShares, type Payout3 } from '../shared/economy'
 import { ENGINE_GAMES, GAME_DURATION_MS, PIP_ADDRESS, PIP_NAMES, PIP_TRIVIA, pipScore } from '../shared/pip'
 import { rng } from '../shared/rng'
@@ -79,6 +80,8 @@ export class Engine {
   }
   /** Live Splat Royale runs. The sim itself lives in shared/splat.ts. */
   splat = new SplatRuns((m, order, sim) => this.splatFinish(m, order, sim))
+  /** Usernames, presence, the Match me board, rematches and spectating */
+  arena = new Arena(this)
   constructor(public store: Store, public chain: Chain) {
     // older profiles were named 'Player 0002'. Give them the friendly nickname for their address
     for (const p of Object.values(this.store.db.profiles)) if (isLegacyName(p.name)) p.name = nickOf(p.address)
@@ -133,6 +136,7 @@ export class Engine {
     if (this.requireSigned && !s.verified) throw bad('Sign in again', 401)
     const p = this.db.profiles[s.address]
     const now = Date.now()
+    this.arena.touch(s.address, now)
     if (p && now - (p.lastSeen ?? 0) > 30_000) {
       p.lastSeen = now
       this.store.save()
@@ -172,6 +176,7 @@ export class Engine {
       badges: [...new Set([...derivedBadges({ wins: p.wins, saved: p.vaultDeposits > 0 || p.jarLuna > 0 || (p.interestTotal ?? 0) > 0 }), ...(p.badges ?? [])])],
       unlocked: unlockedCosmetics(lv.level, p.cosmetics ?? []),
       style: { frame: p.frame ?? '', theme: p.theme ?? '' },
+      username: p.username, usernameAt: p.usernameAt, usernameNextAt: this.arena.nextChangeAt(p), handle: this.arena.handle(p.address),
       ...({ vaultToday: p.vaultDay === today, vaultDay: p.vaultDay } as object),
     } as Profile
   }
@@ -212,7 +217,7 @@ export class Engine {
 
   // ---------------- matches ----------------
 
-  private view(m: MatchRec, viewer?: string, seenShot?: number): PublicMatch & Record<string, unknown> {
+  view(m: MatchRec, viewer?: string, seenShot?: number): PublicMatch & Record<string, unknown> {
     // Trivia never needs the seed on the device, and against Nimo the seed would let a script predict the deal. It is shown
     // once the match is settled, so anyone can still check it against the commitment.
     const showSeed = m.game === 'trivia' ? m.status === 'settled' : m.status === 'playing' || m.status === 'settled'
@@ -225,13 +230,18 @@ export class Engine {
     delete out.trivia
     delete out.fundBy
     delete out.settled
+    delete out.afford
+    delete out.rematch
     out.seed = showSeed ? m.seed : undefined
     out.size = m.size
     out.players = m.players.map((p) => ({
-      player: isLegacyName(p.player.name) ? { ...p.player, name: nickOf(p.player.address) } : p.player, funded: p.funded, escrowed: p.escrowed, share: p.share, isBot: p.isBot,
+      player: { ...p.player, ...(isLegacyName(p.player.name) ? { name: nickOf(p.player.address) } : {}), handle: p.isBot ? undefined : this.arena.handle(p.player.address) }, funded: p.funded, escrowed: p.escrowed, share: p.share, isBot: p.isBot,
       progress: p.progress, paidFrom: viewer && p.player.address === viewer ? p.paidFrom : undefined, result: m.status === 'settled' ? p.result : p.result ? { score: 0, time: 0, done: true } : undefined,
     }))
     out.serverNow = Date.now()
+    out.spectators = this.arena.watchCount(m.id)
+    if (viewer && viewer === m.host && m.status === 'lobby') out.opened = this.arena.opened.get(m.id)?.size ?? 0
+    if (viewer && m.status === 'settled') out.rematch = this.arena.rematchView(m, viewer)
     if (m.live?.kind === 'pool' && m.live.last) {
       // the ball paths are big: send them once, to whoever has not seen that shot yet
       const last = m.live.last
@@ -281,7 +291,7 @@ export class Engine {
   openLobby(viewer: string, game?: string, mode?: string) {
     const now = Date.now()
     return Object.values(this.db.matches)
-      .filter((m) => m.opp === 'auto' && m.status === 'lobby' && m.players.length < m.size && now - m.createdAt < LOBBY_TTL &&
+      .filter((m) => m.opp === 'auto' && m.status === 'lobby' && m.players.length < m.size && (m.listing ? m.listing.kind === 'now' && this.arena.online(m.host, now) : now - m.createdAt < LOBBY_TTL) &&
         !m.players.some((p) => p.player.address === viewer) && (!game || m.game === game) && (!mode || m.mode === mode))
       .sort((a, b) => a.createdAt - b.createdAt)
       .slice(0, 40)
@@ -295,7 +305,7 @@ export class Engine {
       })
   }
 
-  private playerOf(address: string) {
+  playerOf(address: string) {
     const p = this.must(address)
     return { address, name: p.name, avatar: p.avatar }
   }
@@ -362,10 +372,13 @@ export class Engine {
       size = Math.round(Number(b.config?.seats ?? 4))
       if (!(size >= 2 && size <= GAMES.splat.maxPlayers)) throw bad('Pick 2 to 6 players')
     }
-    if (opp === 'auto') {
+    if (opp === 'auto' && b.post) {
+      // a challenge posted on the Match me board: always its own listing, never folded into someone else's
+      b.config = { ...(b.config || {}), topic: game === 'trivia' ? String(b.config?.topic || 'General knowledge').slice(0, 60) : '' }
+    } else if (opp === 'auto') {
       const cfgTopic = game === 'trivia' ? String(b.config?.topic || 'General knowledge').slice(0, 60) : ''
       const waiting = Object.values(this.db.matches).find(
-        (m) => m.opp === 'auto' && m.status === 'lobby' && m.game === game && m.mode === mode && m.stake === stake && m.players[0].player.address !== host && (game !== 'splat' || (m.size === size && m.players.length < m.size && !m.players.some((p) => p.player.address === host))) &&
+        (m) => m.opp === 'auto' && m.status === 'lobby' && m.game === game && m.mode === mode && m.stake === stake && m.players[0].player.address !== host && (!m.listing || (m.listing.kind === 'now' && this.arena.online(m.host))) && (game !== 'splat' || (m.size === size && m.players.length < m.size && !m.players.some((p) => p.player.address === host))) &&
           (game !== 'trivia' || (m.config.topic as string) === cfgTopic),
       )
       if (waiting) return await this.join(host, waiting.code)
@@ -485,8 +498,12 @@ export class Engine {
     if (!m) throw bad('No open match with that code. Ask for a fresh one', 404)
     if (m.players.some((p) => p.player.address === addr)) return this.view(m, addr) as any
     if (m.players.length >= m.size) throw bad('That match is full')
+    if (this.arena.hostAway(m)) throw bad('The host just went offline. Try again from the Match me board', 409)
+    if (m.listing?.kind === 'sched' && Date.now() >= (m.listing.at ?? 0)) throw bad('Too late to book, this one has started', 410)
     m.players.push({ player: this.playerOf(addr), funded: false, escrowed: 0 })
     this.store.save()
+    // Pick a time: the seat is booked now, the lock-in starts when both players are in the room
+    if (m.listing?.kind === 'sched') return this.view(m, addr) as any
     if (m.players.length >= m.size) {
       if (m.mode === 'settle') this.openTerms(m)
       else this.readyUp(m)
@@ -530,7 +547,7 @@ export class Engine {
   }
 
   /** Called when the lobby is full (or, for Settle, when both agreed). */
-  private readyUp(m: MatchRec) {
+  readyUp(m: MatchRec) {
     for (const p of m.players) p.escrowed = this.required(m)
     const need = m.players.some((p) => !p.isBot && p.escrowed > 0 && !p.funded)
     if (need) {
@@ -770,7 +787,7 @@ export class Engine {
   /** Called after a match is cancelled (tournaments listen here). */
   onCancelled?: (m: MatchRec) => void
 
-  private async cancelMatch(m: MatchRec, reason: string) {
+  async cancelMatch(m: MatchRec, reason: string) {
     m.status = 'cancelled'
     const payouts: Payout[] = m.players
       .filter((p) => p.funded && p.escrowed > 0 && !p.isBot)
@@ -993,7 +1010,8 @@ export class Engine {
       m.config.seats = m.size
       this.readyUp(m)
       this.store.save()
-    } else if (m.status === 'lobby' && now - m.createdAt > LOBBY_TTL) void this.cancelMatch(m, 'Nobody joined in time')
+    } else if (m.status === 'lobby' && m.listing) this.arena.tick(m, now)
+    else if (m.status === 'lobby' && now - m.createdAt > LOBBY_TTL) void this.cancelMatch(m, 'Nobody joined in time')
     else if (m.status === 'terms' && m.fundBy && now > m.fundBy) void this.cancelMatch(m, 'The terms were not agreed in time. Nothing was locked')
     else if (m.status === 'funding' && m.fundBy && now > m.fundBy) {
       // a seat that said it was paying gets one last look on chain first; otherwise cancel now

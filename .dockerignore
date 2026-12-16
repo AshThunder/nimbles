@@ -22,3 +22,6 @@ notes/
 docs
 *.seed
 seeds
+keys
+keys/
+*.mnemonic

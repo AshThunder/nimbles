@@ -43,7 +43,7 @@ export const cleanStake = (v: unknown) => {
 }
 export const nearStake = (theirs: number, mine: number) => theirs !== mine && Math.abs(theirs - mine) <= (mine * NEAR_STAKE_PCT) / 100
 
-export type Player = { address: string; name: string; avatar: string }
+export type Player = { address: string; name: string; avatar: string; handle?: string }
 
 export type Result = { score: number; time: number; detail?: unknown }
 
@@ -76,7 +76,24 @@ export type PublicMatch = {
   terms?: SettleTerms
   escrow: { address: string; network: string; memo: string }
   createdAt: number
+  /** An open challenge on the Match me board: Play now (shown while the host is online) or Pick a time (starts at "at"). */
+  listing?: Listing
+  /** Doubles in a row that led to this match (0 or missing: a normal match). Capped at MAX_DOUBLES. */
+  chain?: number
+  /** people who opened the challenge link (host only) */
+  opened?: number
+  rematchOf?: string
 }
+
+export type Listing = { kind: 'now' | 'sched'; at?: number; arrived?: string[]; noShow?: string[] }
+/** Pick a time: how far ahead a start may be, in minutes. The longest is one hour. */
+export const SCHED_CHOICES = [15, 30, 45, 60] as const
+export const ROOM_OPENS_MS = 10 * 60_000
+export const NO_SHOW_MS = 5 * 60_000
+export const HOST_WAIT_MS = 60_000
+export const MAX_DOUBLES = 3
+export const REMATCH_WINDOW_MS = 60_000
+export const REMATCH_COOLDOWN_MS = 2 * 60_000
 
 /** Who receives the bill: one of the two players (by seat) or any other wallet address. */
 export type Payee = { seat: number } | { address: string }
@@ -131,6 +148,12 @@ export type Profile = {
   badges: string[]
   unlocked: string[] // frames and themes the player may wear
   style: { frame: string; theme: string }
+  username?: string
+  usernameAt?: number
+  /** When the username may be changed again (0: now) */
+  usernameNextAt?: number
+  /** @username or the short wallet address */
+  handle?: string
 }
 
 export function levelFor(xp: number) {

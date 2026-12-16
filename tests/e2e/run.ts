@@ -77,7 +77,7 @@ async function player(browser: Browser, name: keyof typeof ADDR): Promise<{ ctx:
 // Layout check run on every screenshot: no overlapping in-flow siblings, no clipped text, nothing off the sides,
 // and the game screens must fit without scrolling. Failures are collected and fail the run.
 const layoutIssues: string[] = []
-const NO_SCROLL = /^(solitaire$|sudoku|word-rush|bubble|darts|blocks|speedmath|spider|dominoes|blitz|bowling|carrom|ghost|chess$|chess-selected|chess-live|pool)/
+const NO_SCROLL = /^(solitaire$|sudoku|word-rush|bubble|darts|blocks|speedmath|spider|dominoes|blitz|bowling|carrom|ghost|chess$|chess-selected|chess-live(?!-result)|pool)/
 const CHECK_JS = String.raw`(noScroll) => {
   var out = []
   var app = document.getElementById('app')
@@ -147,7 +147,7 @@ try {
   // ---------- 1. Home + wallet via the real SDK ----------
   const chris = await player(browser, 'chris')
   const c = chris.page
-  assert.equal(await c.locator('.gc').count(), 18, '18 game cards')
+  assert.equal(await c.locator('.gc').count(), 19, '19 game cards')
   assert.equal(await c.locator('.gc.soon').count(), 0, 'every game is open')
   assert.equal(await c.locator('.gc:disabled').count(), 0)
   assert.match(await c.locator('.xpi b').innerText(), /.+/)
@@ -195,7 +195,7 @@ try {
   await c.locator('#go').click()
   await c.waitForSelector('#code')
   const code = (await c.locator('#code').innerText()).trim()
-  assert.match(code, /^NMB-[A-Z0-9]{4}$/)
+  assert.match(code, /^(NMB-)?[A-Z0-9]{4}$/) // the invite card shows the short challenge code
   await shot(c, 'lobby-invite')
   const id = matchId(c)
   // Ada joins by typing the code on the setup screen

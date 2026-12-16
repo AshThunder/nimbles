@@ -150,54 +150,7 @@ route('/showdown', async (root) => {
   })
 })
 
-// ---------------- Match me lobby (all games) ----------------
-route('/lobby', async (root) => {
-  let open: LobbyItem[] | null = null
-  let err = ''
-  let busy = false
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const canStake = !(S.wallet.kind === 'preview' && !S.cfg.mock)
-  const row = (x: LobbyItem) => `<button class="rw lobr" data-act="join" data-code="${esc(x.code)}" data-stake="${x.stake}"><span class="avs" style="background:${GLYPH_BG[x.game]};border-radius:10px;padding:4px">${glyph(x.game)}</span><span class="nm"><b>${esc(GAMES[x.game as GameId]?.name ?? x.game)}</b><span>${esc(x.host.name)} · ${MODE_NAME[x.mode] ?? x.mode}${x.topic ? ' · ' + esc(x.topic) : ''}${x.size > 2 ? ` · ${x.players}/${x.size}` : ''}</span></span><span class="am"><b>${x.mode === 'play' ? 'Free' : x.stake + ' NIM'}</b><span>Join</span></span></button>`
-  const draw = () => {
-    root.innerHTML = `${topbar('Match me')}<div class="scroll" style="gap:12px">
-      ${pipRow('cool', '<b>Pick a waiting challenge</b> and you are in. Or start your own from any game and others can join it')}
-      <div class="lab" style="margin:0">Waiting now<small>${open ? open.length : '…'} open</small></div>
-      ${open === null ? '<div class="hint">Looking…</div>' : open.length ? `<div class="lob">${open.map(row).join('')}</div>` : pipRow('sleepy', '<b>Nobody is waiting.</b> Start a Match me challenge from a game, it shows up here for everyone')}
-      ${err ? errBox(err) : ''}
-      <div class="lab" style="margin:4px 0 0">Start your own</div>
-      <div class="pick">${(Object.keys(GAMES) as GameId[]).filter((g) => !isSoon(g) && g !== 'lastbite').map((g) => `<button class="pc" data-act="game" data-id="${g}">${esc(GAMES[g].name)}</button>`).join('')}</div>
-    </div>`
-  }
-  const load = async () => {
-    clearTimeout(timer)
-    try { open = (await api.lobby()).open } catch (e: any) { err = e.message }
-    if (!root.isConnected) return
-    if (!busy) { const back = keepScroll(root); draw(); back() }
-    timer = setTimeout(() => void load(), 5000)
-  }
-  draw()
-  void load()
-  actions(root, {
-    back: () => (sfx('ui/back'), history.length > 1 ? history.back() : go('/')),
-    game: (el) => { tap(); sessionStorage.setItem('nb:opp', 'auto'); go('/g/' + el.dataset.id) },
-    join: async (el) => {
-      if (busy) return
-      if (Number(el.dataset.stake) > 0 && !canStake) return toast('Open Nimbles inside Nimiq Pay to stake NIM')
-      busy = true
-      try {
-        const m = await api.join(el.dataset.code!)
-        sfx('ui/confirm')
-        go('/m/' + m.id)
-      } catch (e: any) {
-        err = e.message
-        busy = false
-        sfx('ui/error')
-        void load()
-      }
-    },
-  })
-  return () => clearTimeout(timer)
-})
+// The Match me page (/lobby) lives in screens/board.ts
 
 // ---------------- friends ----------------
 route('/friend/:code', async (root, p) => {
