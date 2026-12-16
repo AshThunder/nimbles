@@ -12,6 +12,7 @@ const { createApp } = await import('../../server/index')
 const PORT = 8801
 const BASE = 'http://127.0.0.1:' + PORT
 const OUT = process.env.NB_OUT || '/workspace/nimbles-shots/local'
+const VW = Number(process.env.NB_W || 390)
 mkdirSync(OUT, { recursive: true })
 const app = await createApp({ dataDir: mkdtempSync(join(tmpdir(), 'nb-feat-')), persist: false })
 await new Promise<void>((r) => app.server.listen(PORT, '127.0.0.1', r))
@@ -21,7 +22,7 @@ const real: Record<string, string> = {}
 const tok: Record<string, string> = {}
 
 async function player(browser: Browser, name: keyof typeof ADDR) {
-  const ctx = await browser.newContext({ ...devices['Pixel 7'], viewport: { width: 390, height: 844 }, baseURL: BASE })
+  const ctx = await browser.newContext({ ...devices['Pixel 7'], viewport: { width: VW, height: 844 }, baseURL: BASE })
   await ctx.addInitScript(`(() => {
     const addr = ${JSON.stringify(ADDR[name])}
     const call = async (recipient, value, data) => {
@@ -50,7 +51,23 @@ async function api(name: string, method: string, path: string, body?: unknown) {
   return { status: res.status, j, headers: res.headers }
 }
 let step = 0
-const shot = async (p: Page, name: string) => { await p.waitForTimeout(350); await p.screenshot({ path: join(OUT, String(++step).padStart(2, '0') + '-' + name + '.png') }); console.log('  shot', name) }
+const issues: string[] = []
+const AUDIT = String.raw`(() => { const W = innerWidth; const out = []
+  const label = (e) => e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).join('.') : '') + (e.dataset && e.dataset.act ? '[' + e.dataset.act + ']' : '')
+  for (const e of document.querySelectorAll('#app *, .sheet *')) {
+    const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden') continue
+    const r = e.getBoundingClientRect(); if (!r.width || !r.height) continue
+    if (e.closest('svg') && e.tagName.toLowerCase() !== 'svg') continue
+    if (r.right > W + 1 || r.left < -1) out.push('offscreen ' + label(e) + ' ' + Math.round(r.left) + '..' + Math.round(r.right))
+    if (e.matches('button') && e.scrollWidth > e.clientWidth + 2) out.push('button text wider than button ' + label(e) + ' "' + e.textContent.trim().slice(0, 30) + '" ' + e.scrollWidth + '>' + e.clientWidth)
+    const par = e.parentElement
+    if (par && par.matches('.sheet,.card,.bk,.rm,.req,.wc,.foot,.cfoot')) { const pr = par.getBoundingClientRect(); if (r.right > pr.right + 1) out.push('sticks out of ' + label(par) + ': ' + label(e)) }
+  }
+  return Array.from(new Set(out)) })()`
+const shot = async (p: Page, name: string) => { await p.waitForTimeout(350);
+  const found = (await p.evaluate(AUDIT).catch((e) => ['audit failed ' + e])) as string[]
+  for (const f of found) issues.push(VW + ' ' + name + ': ' + f)
+  await p.screenshot({ path: join(OUT, String(++step).padStart(2, '0') + '-' + name + '.png') }); console.log('  shot', name) }
 const deposit = (from: string, luna: number, memo: string) => (app.chain as any).register({ from, to: app.chain.escrowAddress, luna, memo })
 const go = async (p: Page, hash: string) => { await p.evaluate((h) => (location.hash = h), hash); await p.waitForTimeout(500) }
 
@@ -232,6 +249,7 @@ try {
   await shot(chris, 'f3-declined')
 
   console.log('errors:', errors.length ? errors.join('\n') : 'none')
+  console.log('layout issues:', issues.length ? '\n' + issues.join('\n') : 'none')
 } finally {
   await browser.close()
   app.close()

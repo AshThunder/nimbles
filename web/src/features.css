@@ -435,3 +435,13 @@
 .hnd2{display:block;font-family:var(--mono);font-size:12px;line-height:14px;color:var(--ink2);font-weight:500}
 .fxstk .pc{min-width:0;padding:0 4px;gap:3px}
 .wc .fxring,.req .fxring{flex:none}
+/* Create sheet footer: both buttons shrink to fit at 360 and 390 px wide */
+.cfoot{display:flex;gap:10px;min-width:0}
+.cfoot .btn{flex:1 1 0;min-width:0;padding:0 8px;gap:6px;font-size:16px}
+.cfoot [data-act=cpost]{flex:1.45 1 0}
+.cfoot .btn svg{flex:none}
+@media (max-width:350px){.cfoot{flex-direction:column}.cfoot .btn{flex:none;width:100%}}
+/* Booked / room / no-show header fits narrow phones: the text column may shrink and wrap, the status pill stays inside */
+.bkh .tx{min-width:0}
+.bkh .tx span{white-space:normal}
+.bkh .seat{flex:none}

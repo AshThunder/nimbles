@@ -141,7 +141,7 @@ function createSheet(c: CreateState) {
     <div class="fsec"><div class="fl2 slabrow"><span class="slab">Stake</span><small>NIM each</small></div><div class="fxstk">${stakes}</div></div>
     <div class="sumline"><span>${c.stake} NIM each · winner gets ${winnerGets(c.mode, c.stake)} NIM · no NIM locked until both accept</span></div>
     ${c.err ? errBox(c.err) : ''}
-    <div style="display:flex;gap:10px"><button class="btn ghost" data-act="cinvite" style="flex:1;height:52px;white-space:nowrap;padding:0 12px" ${c.busy ? 'disabled' : ''}>${ic('link', 's20')}Invite link</button><button class="btn gold" data-act="cpost" style="flex:1.4;height:52px;white-space:nowrap" ${c.busy ? 'disabled' : ''}>${ic('swords', 's20')}${c.kind === 'now' ? 'Post challenge' : 'Schedule challenge'}</button></div></div>`
+    <div class="cfoot"><button class="btn ghost" data-act="cinvite" style="height:52px;white-space:nowrap" ${c.busy ? 'disabled' : ''}>${ic('link', 's20')}Invite link</button><button class="btn gold" data-act="cpost" style="height:52px;white-space:nowrap" ${c.busy ? 'disabled' : ''}>${ic('swords', 's20')}${c.kind === 'now' ? 'Post challenge' : 'Schedule challenge'}</button></div></div>`
 }
 function createActions(c: CreateState, redraw: () => void, close: () => void) {
   const body = () => ({ game: c.game, mode: c.mode, stake: c.stake, config: c.game === 'trivia' ? { topic: 'General knowledge', count: 5 } : {} })
