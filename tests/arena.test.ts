@@ -277,3 +277,18 @@ test('challenge links and spectating: read-only, pot, live, spectator count', as
 test('challenge link format keeps the path and query for Nimiq Pay', () => {
   assert.equal(challengeLink('https://nimbles-mainnet.fly.dev', 'NMB-K7Q2'), 'https://nimpay.app/miniapps/open/nimbles-mainnet.fly.dev/?c=K7Q2')
 })
+
+test('ics ?dl=1 is served as a binary download for the Android Nimiq Pay webview; plain .ics stays text/calendar', async () => {
+  const ta = await login(D, 'Dee')
+  const p = (await call(ta, 'POST', '/board', { game: 'pool', mode: 'win', stake: 10, when: 30 })).j
+  const plain = await fetch(base + '/ics/' + p.code.replace('NMB-', '') + '.ics')
+  const dl = await fetch(base + '/ics/' + p.code.replace('NMB-', '') + '.ics?dl=1')
+  assert.equal(plain.status, 200)
+  assert.equal(dl.status, 200)
+  assert.match(plain.headers.get('content-type') ?? '', /^text\/calendar/)
+  assert.equal(dl.headers.get('content-type'), 'application/octet-stream')
+  assert.match(dl.headers.get('content-disposition') ?? '', /attachment; filename=".*\.ics"/)
+  const body = await dl.text()
+  assert.equal(body, await plain.text())
+  assert.match(body, /BEGIN:VCALENDAR[\s\S]*BEGIN:VEVENT/)
+})

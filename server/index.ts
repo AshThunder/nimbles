@@ -137,7 +137,10 @@ export async function createApp(opts: { dataDir?: string; persist?: boolean } = 
       limit('ics:' + ip, 30, 60_000)
       const base = process.env.PUBLIC_URL || 'https://' + String(req.headers['x-forwarded-host'] ?? req.headers.host ?? 'nimbles-mainnet.fly.dev')
       const f = engine.arena.ics(m[1], base)
-      res.writeHead(200, { 'content-type': 'text/calendar; charset=utf-8', 'content-disposition': 'attachment; filename="' + f.name + '"', 'cache-control': 'no-store' })
+      // ?dl=1: served as a binary download, so the Android Nimiq Pay webview hands the file to the calendar app
+      // instead of previewing text/calendar as plain text
+      const dl = new URL(req.url ?? '/', 'http://x').searchParams.get('dl') === '1'
+      res.writeHead(200, { 'content-type': dl ? 'application/octet-stream' : 'text/calendar; charset=utf-8', 'content-disposition': 'attachment; filename="' + f.name + '"', 'cache-control': 'no-store' })
       return res.end(f.body)
     }
 

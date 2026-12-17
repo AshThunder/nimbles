@@ -1,3 +1,5 @@
+import { copyText, openExternal } from '../external'
+export { copyText } from '../external'
 // The Match me page (Quick match plus the Open challenges board), the Create sheet, the 60 s wait for a host who dropped,
 // challenge link landing, the share sheet and the read-only spectator view.
 import { api, ApiErr, liveSeen, serverNow, type Board, type BoardItem, type JoinWait, type Landing, type MatchView } from '../api'
@@ -31,25 +33,6 @@ export const challengeLink = (code: string) => `https://nimpay.app/miniapps/open
 export const shortCode = (code: string) => code.replace(/^NMB-/, '')
 
 /** Copy text in any webview: the Clipboard API first, then a hidden textarea. */
-export async function copyText(text: string) {
-  try { await navigator.clipboard.writeText(text); return true } catch { /* blocked in some webviews */ }
-  try {
-    const t = document.createElement('textarea')
-    t.value = text
-    t.setAttribute('readonly', '')
-    t.style.cssText = 'position:fixed;top:0;left:0;opacity:0'
-    document.body.appendChild(t)
-    t.select()
-    const ok = document.execCommand('copy')
-    t.remove()
-    return ok
-  } catch { return false }
-}
-/** Open a link outside the mini app when the host allows it (X, Telegram, calendars). */
-export function openOut(url: string) {
-  const w = window.open(url, '_blank', 'noopener')
-  if (!w) location.href = url
-}
 
 const XLOGO = '<svg class="i" viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><path d="M17.6 3h3.3l-7.2 8.2L22.2 21h-6.6l-5.2-6.8L4.5 21H1.2l7.7-8.8L1.8 3h6.8l4.7 6.2L17.6 3zm-1.2 16h1.8L7.7 4.9H5.8L16.4 19z"/></svg>'
 const TGLOGO = '<svg class="i" viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><path d="M21.5 3.4 2.9 10.6c-1.2.5-1.2 1.2-.2 1.5l4.8 1.5 1.8 5.6c.2.6.4.8.9.8.4 0 .6-.2.9-.5l2.3-2.2 4.7 3.5c.9.5 1.5.2 1.7-.8l3.1-14.6c.3-1.3-.5-1.8-1.4-2zM8.3 13.2l9.9-6.2c.5-.3.9-.1.6.2l-8.2 7.4-.3 3.4-1.4-4.3-.6-.5z"/></svg>'
@@ -76,8 +59,8 @@ export function shareActions(get: () => { game: string; mode: string; stake: num
     share: () => { tap(); st.open = true; st.copied = false; redraw() },
     shx: () => { st.open = false; redraw() },
     shcopy: async () => { const m = get(); st.copied = await copyText(challengeLink(m.code)); if (!st.copied) toast('Your link is ' + challengeLink(m.code)); else sfx('ui/confirm'); redraw() },
-    'shx-post': () => { const m = get(); openOut('https://x.com/intent/post?text=' + encodeURIComponent(shareText(m)) + '&url=' + encodeURIComponent(challengeLink(m.code))) },
-    shtg: () => { const m = get(); openOut('https://t.me/share/url?url=' + encodeURIComponent(challengeLink(m.code)) + '&text=' + encodeURIComponent(shareText(m))) },
+    'shx-post': () => { const m = get(); void openExternal('https://x.com/intent/post?text=' + encodeURIComponent(shareText(m)) + '&url=' + encodeURIComponent(challengeLink(m.code)), { text: shareText(m), url: challengeLink(m.code) }) },
+    shtg: () => { const m = get(); void openExternal('https://t.me/share/url?url=' + encodeURIComponent(challengeLink(m.code)) + '&text=' + encodeURIComponent(shareText(m)), { text: shareText(m), url: challengeLink(m.code) }) },
     shmore: async () => {
       const m = get()
       const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> }

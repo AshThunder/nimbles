@@ -10,7 +10,8 @@ import { friendlyWalletError, type Readiness } from '../wallet'
 import { classifyPayError, payErrorCode, payErrorLog } from '../../../shared/pay-errors'
 import { GAMES, fmtNim, ROOM_OPENS_MS } from '../../../shared/types'
 import { chain, fmtLeft, googleCal, icsUrl, noShow, posted, rematchBlock, rmIncoming, rmWaiting, scheduled, type RmState, type ShareState } from './matchx'
-import { copyText, openOut, shareActions, shortCode } from './board'
+import { copyText, shareActions, shortCode } from './board'
+import { openCalendarFile, openExternal } from '../external'
 import { settleShares } from '../../../shared/economy'
 import { draftBody, draftOk, newDraft, payeeLabel, placeRows, termsActions, termsForm, termsInput, type TermsDraft } from './terms'
 
@@ -706,8 +707,8 @@ route('/m/:id', async (root, { id }) => {
     stopsync: () => { stopSync(); reportFail('stopped'); sig = ''; onMatch() },
     ...share4,
     qrx: () => { shareSt.qr = false; sig = ''; onMatch() },
-    gcal: () => openOut(googleCal(m)),
-    ics: () => openOut(icsUrl(m)),
+    gcal: () => void openExternal(googleCal(m), undefined, 'browser'),
+    ics: () => void openCalendarFile(icsUrl(m)),
     arrive: () => void listAct('arrive'),
     unbook: () => void listAct('unbook'),
     newch: () => { sessionStorage.setItem('nb:create', '1'); go('/lobby') },
