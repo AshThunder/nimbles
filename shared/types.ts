@@ -78,8 +78,6 @@ export type PublicMatch = {
   createdAt: number
   /** An open challenge on the Match me board: Play now (shown while the host is online) or Pick a time (starts at "at"). */
   listing?: Listing
-  /** Doubles in a row that led to this match (0 or missing: a normal match). Capped at MAX_DOUBLES. */
-  chain?: number
   /** people who opened the challenge link (host only) */
   opened?: number
   rematchOf?: string
@@ -91,7 +89,6 @@ export const SCHED_CHOICES = [15, 30, 45, 60] as const
 export const ROOM_OPENS_MS = 10 * 60_000
 export const NO_SHOW_MS = 5 * 60_000
 export const HOST_WAIT_MS = 60_000
-export const MAX_DOUBLES = 3
 export const REMATCH_WINDOW_MS = 60_000
 export const REMATCH_COOLDOWN_MS = 2 * 60_000
 

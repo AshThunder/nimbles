@@ -230,7 +230,6 @@ export class Engine {
     delete out.trivia
     delete out.fundBy
     delete out.settled
-    delete out.afford
     delete out.rematch
     out.seed = showSeed ? m.seed : undefined
     out.size = m.size

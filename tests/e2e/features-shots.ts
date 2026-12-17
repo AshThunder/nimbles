@@ -194,7 +194,7 @@ try {
   await chris.waitForSelector('[data-act=newch]', { timeout: 8000 })
   await shot(chris, 'f2-noshow')
 
-  // ---- 3. rematch + Double-or-Nothing
+  // ---- 3. rematch
   const c = (await api('chris', 'POST', '/matches', { game: 'speedmath', mode: 'win', stake: 10, opp: 'invite' })).j
   await api('ada', 'POST', '/matches/join', { code: c.code })
   await api('chris', 'POST', '/matches/' + c.id + '/fund', { txHash: deposit(real.chris, 10e5, c.escrow.memo) })
@@ -208,16 +208,12 @@ try {
   m.endsAt = Date.now() - 200_000
   ;(app.engine as any).tick(m)
   console.log('  speedmath status', m.status)
-  // the mock wallet reads 0 NIM here, so report the balances the way the result screen does in Nimiq Pay
-  await api('chris', 'POST', '/matches/' + c.id + '/rematch', { action: 'balance', luna: 5000e5 })
-  await api('ada', 'POST', '/matches/' + c.id + '/rematch', { action: 'balance', luna: 5000e5 })
   await go(chris, '/m/' + c.id)
   await go(ada, '/m/' + c.id)
   await chris.waitForSelector('.rm')
-  await chris.waitForSelector('[data-act=rmsel][data-k=double]', { timeout: 10000 })
+  await chris.waitForSelector('[data-act=rmsend]', { timeout: 10000 })
+  assert.equal(await chris.locator('text=/double/i').count(), 0, 'no Double-or-Nothing on the result screen')
   await shot(chris, 'f3-result-rematch')
-  await chris.click('[data-act=rmsel][data-k=double]')
-  await shot(chris, 'f3-double-selected')
   await chris.click('[data-act=rmsend]')
   await chris.waitForSelector('[data-act=rmcancel]')
   await shot(chris, 'f3-waiting')
@@ -225,12 +221,11 @@ try {
   await shot(ada, 'f3-incoming')
   await ada.click('[data-act=rmaccept]')
   await ada.waitForFunction((id) => /#\/m\//.test(location.hash) && !location.hash.includes(id), c.id, { timeout: 10000 })
-  await ada.waitForSelector('.chain', { timeout: 10000 })
-  await shot(ada, 'f3-double-lockin')
+  await ada.waitForSelector('[data-act=fund]', { timeout: 10000 })
+  await shot(ada, 'f3-rematch-lockin')
   await chris.waitForFunction((id) => !location.hash.includes(id), c.id, { timeout: 10000 })
   const nid = (await ada.evaluate(() => location.hash)).split('/m/')[1]
-  assert.equal(app.engine.db.matches[nid].stake, 20)
-  assert.equal(app.engine.db.matches[nid].chain, 1)
+  assert.equal(app.engine.db.matches[nid].stake, 10, 'rematch at the same stake')
 
   // decline + cooldown on a second pair
   const c2 = (await api('chris', 'POST', '/matches', { game: 'speedmath', mode: 'win', stake: 10, opp: 'invite' })).j

@@ -78,7 +78,7 @@ export type Config = { chain: 'mock' | 'nimiq'; network: 'testnet' | 'mainnet'; 
 export type SaverRow = { rank: number; address: string; name: string; avatar: string; frame: string; level: number; interest: number; saved: number; lockDays: number; locked: boolean; me: boolean }
 export type Row = { rank: number; address: string; name: string; avatar: string; frame: string; weekXp: number; level: number; me: boolean }
 export type RematchOffer = { from: string; to: string; kind: 'same' | 'double'; stake: number; chain: number; at: number; until: number; status: 'open' | 'accepted' | 'declined' | 'cancelled'; decidedAt?: number; matchId?: string }
-export type RematchInfo = { offer: RematchOffer | null; options: { same: number; chain: number; max: number; double: { state: 'none' | 'full' | 'capped' | 'maxed' | 'unknown'; stake: number } }; cooldownUntil: number }
+export type RematchInfo = { offer: RematchOffer | null; options: { same: number }; cooldownUntil: number }
 export type HostCard = { name: string; avatar: string; frame: string; handle: string; online: boolean }
 export type BoardItem = { id?: string; code: string; game: string; mode: string; stake: number; topic?: string; kind: 'now' | 'sched'; host: HostCard; waitingSec: number; at?: number; seat: 'open' | 'booked'; mine: boolean; booked: boolean }
 export type Board = { now: BoardItem[]; sched: BoardItem[]; counts: Record<string, number>; total: number; serverNow: number }
@@ -88,7 +88,7 @@ export type Landing = {
   host: { name: string; avatar: string; handle: string; level: number; wins: number; played: number; online: boolean }
   players: { name: string; avatar: string; handle: string }[]; seat: 'open' | 'taken'; isPlayer: boolean; isHost: boolean; waitingSec: number; watchable: boolean; spectators: number
 }
-export type RematchIn = { id: string; game: string; kind: 'same' | 'double'; stake: number; chain: number; from: { name: string; handle: string; avatar: string }; until: number }
+export type RematchIn = { id: string; game: string; stake: number; from: { name: string; handle: string; avatar: string }; until: number }
 export type Alert = { id: string; kind: 'joined' | 'room'; game: string; stake: number; who: string; at?: number }
 export type MatchView = Omit<PublicMatch, 'players'> & {
   spectators?: number
@@ -153,7 +153,7 @@ export const api = {
   boardJoin: (code: string) => call<{ match?: MatchView; wait?: JoinWait }>('POST', '/board/join', { code }),
   arrive: (id: string) => call<MatchView>('POST', `/matches/${id}/arrive`, {}),
   unbook: (id: string) => call<MatchView>('POST', `/matches/${id}/unbook`, {}),
-  rematch: (id: string, b: { action: 'balance' | 'offer' | 'accept' | 'decline' | 'cancel'; kind?: 'same' | 'double'; luna?: number }) => call<RematchInfo>('POST', `/matches/${id}/rematch`, b),
+  rematch: (id: string, b: { action: 'offer' | 'accept' | 'decline' | 'cancel' }) => call<RematchInfo>('POST', `/matches/${id}/rematch`, b),
   landing: (code: string) => call<Landing>('GET', '/c/' + encodeURIComponent(code)),
   watch: (id: string) => call<MatchView>('GET', `/watch/${id}?shot=${liveSeen['w' + id] ?? 0}`),
   showdownWithdraw: (early = false) => call<{ tx: string; luna: number; fee: number }>('POST', '/showdown/jar/withdraw', { early }),

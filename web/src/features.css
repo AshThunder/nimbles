@@ -129,11 +129,6 @@
 .stakebig .v{font-size:40px;line-height:44px;font-weight:800;letter-spacing:-.02em}
 .stakebig .v small{font-family:var(--mono);font-size:14px;font-weight:400;color:var(--muted);letter-spacing:0;margin-left:4px}
 .stakebig .w{font-size:13px;color:var(--ink2)}
-.cmp{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 12px 12px}
-.cmp div{border:2px solid var(--line);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:2px}
-.cmp div.on{border-color:var(--ink);background:var(--gold-tint)}
-.cmp .k{font-size:12px;color:var(--ink2);font-weight:700}
-.cmp .v{font-size:18px;font-weight:800}
 
 /* share sheet */
 .linkbox{display:flex;align-items:center;gap:10px;height:52px;border-radius:14px;background:var(--raised);border:2px solid var(--ink);padding:0 6px 0 14px}
@@ -445,3 +440,11 @@
 .bkh .tx{min-width:0}
 .bkh .tx span{white-space:normal}
 .bkh .seat{flex:none}
+/* Rematch card: one option, a rematch at the same stake */
+.rmone{display:flex;align-items:center;gap:12px;border:2px solid var(--ink);border-radius:14px;background:var(--gold-tint);padding:10px 12px}
+.rmone .rmi{width:40px;height:40px;border-radius:12px;border:2px solid var(--ink);background:var(--gold);display:grid;place-items:center;flex:none;color:var(--ink)}
+.rmone .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.rmone .tx b{font-size:16px;font-weight:800;line-height:20px}
+.rmone .tx span{font-size:12px;line-height:16px;color:var(--ink2)}
+.rmone .big{font-size:22px;font-weight:800;line-height:26px;flex:none;white-space:nowrap}
+.rmone .big small{font-family:var(--mono);font-size:11px;font-weight:400;color:var(--ink2);margin-left:3px}

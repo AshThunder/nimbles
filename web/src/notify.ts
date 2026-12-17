@@ -30,7 +30,7 @@ function paint() {
   bar.hidden = false
   if (rq) {
     const game = GAMES[rq.game as GameId]?.name ?? rq.game
-    bar.innerHTML = `<span class="t"><b>${esc(rq.from.handle || rq.from.name)} wants a ${rq.kind === 'double' ? 'double' : 'rematch'}</b><span>${esc(game)} · ${rq.stake ? rq.stake + ' NIM' : 'Free'}${rq.chain ? ' · double ' + rq.chain + ' of 3' : ''}</span></span><button class="btn gold sm" data-cb="open" data-id="${esc(rq.id)}">Open</button><button class="btn ghost sm" data-cb="hide" data-id="r:${esc(rq.id)}:${rq.until}">Not now</button>`
+    bar.innerHTML = `<span class="t"><b>${esc(rq.from.handle || rq.from.name)} wants a rematch</b><span>${esc(game)} · ${rq.stake ? rq.stake + ' NIM' : 'Free'}</span></span><button class="btn gold sm" data-cb="open" data-id="${esc(rq.id)}">Open</button><button class="btn ghost sm" data-cb="hide" data-id="r:${esc(rq.id)}:${rq.until}">Not now</button>`
   } else if (al) {
     const game = GAMES[al.game as GameId]?.name ?? al.game
     bar.innerHTML = al.kind === 'joined'

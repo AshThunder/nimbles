@@ -9,7 +9,7 @@ import { errBox, pipRow, topbar, refreshBalance, noteIncoming } from '../ui'
 import { friendlyWalletError, type Readiness } from '../wallet'
 import { classifyPayError, payErrorCode, payErrorLog } from '../../../shared/pay-errors'
 import { GAMES, fmtNim, ROOM_OPENS_MS } from '../../../shared/types'
-import { chain, fmtLeft, googleCal, icsUrl, noShow, posted, rematchBlock, rmIncoming, rmWaiting, scheduled, type RmState, type ShareState } from './matchx'
+import { fmtLeft, googleCal, icsUrl, noShow, posted, rematchBlock, rmIncoming, rmWaiting, scheduled, type RmState, type ShareState } from './matchx'
 import { copyText, shareActions, shortCode } from './board'
 import { openCalendarFile, openExternal } from '../external'
 import { settleShares } from '../../../shared/economy'
@@ -61,8 +61,7 @@ route('/m/:id', async (root, { id }) => {
   const shareSt: ShareState = { open: sessionStorage.getItem('nb:share') === id }
   sessionStorage.removeItem('nb:share')
   /** the rematch choice on the result screen */
-  const rm: RmState = { sel: '', busy: false }
-  let reported = false
+  const rm: RmState = { busy: false }
   let settledAt = 0
 
   const me = () => meOf(m, S.wallet.address)
@@ -107,7 +106,7 @@ route('/m/:id', async (root, { id }) => {
 
   function onMatch() {
     const mine = me()
-    const s = [m.status, m.players.length, m.players.map((p) => +p.funded).join(''), m.terms ? m.terms.rev + ':' + m.terms.agreed.length : '', proposing, busy, err, showQr, sync ? 'sync' : '', payCard, m.status === 'playing' && mine?.result ? 'done' : '', m.settlement?.payouts.filter((p) => p.tx).length ?? '', JSON.stringify(m.listing ?? ''), m.listing?.at ? serverNow() >= m.listing.at - ROOM_OPENS_MS : '', shareSt.open, shareSt.copied, shareSt.qr, m.opened ?? '', m.spectators ?? '', m.rematch ? [m.rematch.offer?.status, m.rematch.offer?.from, m.rematch.offer?.until, m.rematch.options.double.state, m.rematch.options.double.stake, m.rematch.cooldownUntil > serverNow()].join(',') : '', rm.sel, rm.busy].join('|')
+    const s = [m.status, m.players.length, m.players.map((p) => +p.funded).join(''), m.terms ? m.terms.rev + ':' + m.terms.agreed.length : '', proposing, busy, err, showQr, sync ? 'sync' : '', payCard, m.status === 'playing' && mine?.result ? 'done' : '', m.settlement?.payouts.filter((p) => p.tx).length ?? '', JSON.stringify(m.listing ?? ''), m.listing?.at ? serverNow() >= m.listing.at - ROOM_OPENS_MS : '', shareSt.open, shareSt.copied, shareSt.qr, m.opened ?? '', m.spectators ?? '', m.rematch ? [m.rematch.offer?.status, m.rematch.offer?.from, m.rematch.offer?.until, m.rematch.cooldownUntil > serverNow()].join(',') : '', rm.busy].join('|')
     if (m.status === 'playing' && game && !mine?.result) game.update(m)
     if (s === sig) return
     sig = s
@@ -201,7 +200,7 @@ route('/m/:id', async (root, { id }) => {
       })
       .join('')
     root.innerHTML = `${header('Agree the terms')}<div class="scroll" style="gap:12px">
-      <div class="card tc"><div class="row"><b style="font-size:18px">${GAMES[m.game].name}</b>${m.chain ? chain(m.chain) : ''}<span class="sp"></span><span class="mono" style="font-size:13px" id="terms-left">${left}</span></div>
+      <div class="card tc"><div class="row"><b style="font-size:18px">${GAMES[m.game].name}</b><span class="sp"></span><span class="mono" style="font-size:13px" id="terms-left">${left}</span></div>
         <div class="kv"><span>Bill</span><b>${t.bill} NIM</b></div>
         ${place ? `<div class="kv"><span>Pays by place</span><b>Last pays most</b></div>${placeRows(t.bill, m.players.length)}<div class="kv"><span>If it is a draw</span><b>Even split</b></div>` : `<div class="kv"><span>Loser pays</span><b>${fmtNim(s.loser)} NIM (${t.loserPct}%)</b></div>
         <div class="kv"><span>Winner pays</span><b>${fmtNim(s.winner)} NIM</b></div>
@@ -264,7 +263,7 @@ route('/m/:id', async (root, { id }) => {
       ? `<div class="paycard" role="status"><div class="h">${ic('clock', 's20')}<b>Nimiq Pay is busy</b></div><p>Your NIM is safe. Try again in a few minutes.</p><div class="two"><button class="btn gold sm" data-act="retrypay">Try again</button><button class="btn ghost sm" data-act="dismisspay">Cancel</button></div></div>`
       : ''
     root.innerHTML = `${header('Lock in')}<div class="scroll" style="gap:12px">
-      <div class="card" style="display:flex;flex-direction:column;gap:6px"><div class="row"><b style="font-size:18px">${GAMES[m.game].name}</b>${m.chain ? chain(m.chain) : ''}<span class="sp"></span><span class="mono" style="font-size:13px" id="fund-left">${fmtTime(fundBy - serverNow())}</span></div><div style="font-size:14px;line-height:20px;color:var(--ink2)">${what}</div></div>
+      <div class="card" style="display:flex;flex-direction:column;gap:6px"><div class="row"><b style="font-size:18px">${GAMES[m.game].name}</b><span class="sp"></span><span class="mono" style="font-size:13px" id="fund-left">${fmtTime(fundBy - serverNow())}</span></div><div style="font-size:14px;line-height:20px;color:var(--ink2)">${what}</div></div>
       <div class="rank" style="gap:8px">${rows}</div>
       <div class="note"><span class="paid">${ic('shield-check', 's16')}Held in escrow, refunded if anything fails</span><span class="mono" style="font-size:12px;color:var(--muted)">${shortAddr(m.escrow.address)} · ${esc(m.escrow.network)}</span></div>
       ${err ? errBox(err) : ''}
@@ -527,10 +526,6 @@ route('/m/:id', async (root, { id }) => {
     const st = m.settlement!
     const addr = S.wallet.address
     const r = m.rematch
-    if (r && !reported && typeof S.balance === 'number' && S.balance > 0) {
-      reported = true
-      api.rematch(id, { action: 'balance', luna: S.balance }).then((x) => { m.rematch = x; onMatch() }).catch(() => {})
-    }
     if (r?.offer?.status === 'accepted' && r.offer.matchId) return go('/m/' + r.offer.matchId)
     if (r?.offer?.status === 'open') {
       const v = r.offer.from === addr ? rmWaiting(m, r) : rmIncoming(m, r, rm.busy)
@@ -574,9 +569,9 @@ route('/m/:id', async (root, { id }) => {
       <div class="rank" style="gap:8px">${rows}</div>
       ${lines ? `<div class="sec"><div class="lab">Your NIM</div><div class="rank" style="gap:8px">${lines}</div></div>` : ''}
       <div class="note"><span class="paid">${ic('shield-check', 's16')}${esc(st.reason)}</span><span class="mono" style="font-size:12px;color:var(--muted)">Seed ${esc((m.seed ?? '').slice(0, 10))}…</span></div>
-      ${r && n === 2 ? rematchBlock(m, r, rm, win) : ''}
+      ${r && n === 2 ? rematchBlock(m, r, win) : ''}
       <div id="chestslot">${win && S.me.chests > 0 ? chestCard : r && n === 2 ? '' : pipRow(mood, win ? '<b>Well played.</b> Want a rematch?' : st.draw ? '<b>So close.</b> Rematch settles it' : '<b>Good fight.</b> Rematch and take it back?')}</div></div>
-    <div class="foot" style="gap:8px">${rm.sel && r ? `<button class="btn gold block" data-act="rmsend" ${rm.busy ? 'disabled' : ''}>${ic(rm.sel === 'double' ? 'zap' : 'rotate-ccw', 's20')}${rm.sel === 'double' ? 'Ask for ' + r.options.double.stake + ' NIM ' + (r.options.double.state === 'capped' ? 'rematch' : 'double') : m.mode === 'play' ? 'Ask for a rematch' : 'Ask for a ' + r.options.same + ' NIM rematch'}</button>` : `<button class="btn ${r && n === 2 ? 'ghost' : 'gold'} block" data-act="again">${ic('rotate-ccw', 's20')}Play again</button>`}<button class="btn ghost block" data-act="home">Home</button></div>`
+    <div class="foot" style="gap:8px">${r && n === 2 && !(r.offer?.status === 'declined' && r.offer.from === addr) ? `<button class="btn gold block" data-act="rmsend" ${rm.busy ? 'disabled' : ''}>${ic('rotate-ccw', 's20')}${m.mode === 'play' ? 'Ask for a rematch' : 'Ask for a ' + m.stake + ' NIM rematch'}</button>` : `<button class="btn ${r && n === 2 ? 'ghost' : 'gold'} block" data-act="again">${ic('rotate-ccw', 's20')}Play again</button>`}<button class="btn ghost block" data-act="home">Home</button></div>`
     if (!shown && (win || st.draw)) {
       const cv = $('#cf', root) as HTMLCanvasElement | null
       if (cv) confetti(win ? 90 : 40, cv.parentElement!)
@@ -627,7 +622,6 @@ route('/m/:id', async (root, { id }) => {
     onMatch()
     try {
       m.rematch = await api.rematch(id, b)
-      rm.sel = ''
       sfx('ui/confirm')
     } catch (e: any) {
       toast(e.message)
@@ -714,8 +708,7 @@ route('/m/:id', async (root, { id }) => {
     newch: () => { sessionStorage.setItem('nb:create', '1'); go('/lobby') },
     board: () => go('/lobby'),
     newrival: () => go('/g/' + m.game),
-    rmsel: (el) => { const k = el.dataset.k as RmState['sel']; rm.sel = rm.sel === k ? '' : k; tap(); sig = ''; onMatch() },
-    rmsend: () => void rmCall({ action: 'offer', kind: rm.sel === 'double' ? 'double' : 'same' }),
+    rmsend: () => void rmCall({ action: 'offer' }),
     rmcancel: () => void rmCall({ action: 'cancel' }),
     rmdecline: () => void rmCall({ action: 'decline' }),
     rmaccept: async () => {

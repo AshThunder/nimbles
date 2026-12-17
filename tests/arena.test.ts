@@ -175,13 +175,12 @@ test('Pick a time: no-show 5 min after start cancels with nothing locked; ics an
   assert.equal(m.settlement!.payouts.length, 0)
 })
 
-async function settledPair(ta: string, tb: string, a: string, b: string, stake: number, chain = 0) {
+async function settledPair(ta: string, tb: string, a: string, b: string, stake: number) {
   const c = (await call(ta, 'POST', '/matches', { game: 'speedmath', mode: 'win', stake, opp: 'invite' })).j
   await call(tb, 'POST', '/matches/join', { code: c.code })
   await call(ta, 'POST', `/matches/${c.id}/fund`, { txHash: deposit(a, stake * 100_000, c.escrow.memo) })
   await call(tb, 'POST', `/matches/${c.id}/fund`, { txHash: deposit(b, stake * 100_000, c.escrow.memo) })
   const m = app.engine.db.matches[c.id]
-  m.chain = chain
   m.startsAt = Date.now() - 10
   app.engine.tick(m)
   m.status = 'playing'
@@ -191,51 +190,45 @@ async function settledPair(ta: string, tb: string, a: string, b: string, stake: 
   return m
 }
 
-test('rematch and Double-or-Nothing: both must afford, highest both can cover, max 3 doubles, decline cooldown', async () => {
+test('rematch: same stake only, Double-or-Nothing is refused, decline cooldown, 60 s window', async () => {
   const ta = await login(A, 'Ada')
   const tb = await login(B, 'Bisi')
   const m = await settledPair(ta, tb, A, B, 10)
-  let v = (await call(ta, 'GET', `/matches/${m.id}`)).j
-  assert.equal(v.rematch.options.double.state, 'unknown')
-  await call(ta, 'POST', `/matches/${m.id}/rematch`, { action: 'balance', luna: 100 * 100_000 })
-  await call(tb, 'POST', `/matches/${m.id}/rematch`, { action: 'balance', luna: 15 * 100_000 })
-  v = (await call(ta, 'GET', `/matches/${m.id}`)).j
-  assert.deepEqual(v.rematch.options.double, { state: 'capped', stake: 15 })
-  await call(tb, 'POST', `/matches/${m.id}/rematch`, { action: 'balance', luna: 25 * 100_000 })
-  v = (await call(ta, 'GET', `/matches/${m.id}`)).j
-  assert.deepEqual(v.rematch.options.double, { state: 'full', stake: 20 })
+  const v = (await call(ta, 'GET', `/matches/${m.id}`)).j
+  assert.deepEqual(v.rematch.options, { same: 10 }, 'the only option is a rematch at the same stake')
+  assert.equal(JSON.stringify(v.rematch).includes('double'), false)
+  // Double-or-Nothing was removed: the server refuses it
+  assert.equal((await call(ta, 'POST', `/matches/${m.id}/rematch`, { action: 'offer', kind: 'double' })).status, 400)
   // offer, decline, cooldown
-  assert.equal((await call(ta, 'POST', `/matches/${m.id}/rematch`, { action: 'offer', kind: 'double' })).j.offer.status, 'open')
-  assert.ok((await call(tb, 'GET', '/challenges')).j.rematch.some((r: any) => r.id === m.id && r.kind === 'double' && r.stake === 20))
-  assert.equal((await call(tb, 'POST', `/matches/${m.id}/rematch`, { action: 'offer', kind: 'same' })).status, 400)
+  const off = (await call(ta, 'POST', `/matches/${m.id}/rematch`, { action: 'offer' })).j
+  assert.equal(off.offer.status, 'open')
+  assert.equal(off.offer.stake, 10)
+  assert.ok((await call(tb, 'GET', '/challenges')).j.rematch.some((r: any) => r.id === m.id && r.stake === 10))
+  assert.equal((await call(tb, 'POST', `/matches/${m.id}/rematch`, { action: 'offer' })).status, 400)
   assert.equal((await call(tb, 'POST', `/matches/${m.id}/rematch`, { action: 'decline' })).j.offer.status, 'declined')
-  assert.equal((await call(ta, 'POST', `/matches/${m.id}/rematch`, { action: 'offer', kind: 'same' })).status, 429)
+  assert.equal((await call(ta, 'POST', `/matches/${m.id}/rematch`, { action: 'offer' })).status, 429)
   m.rematch!.decidedAt = Date.now() - 3 * 60_000
-  await call(ta, 'POST', `/matches/${m.id}/rematch`, { action: 'offer', kind: 'double' })
+  await call(ta, 'POST', `/matches/${m.id}/rematch`, { action: 'offer' })
   // the window is 60 s
   m.rematch!.until = Date.now() - 1
   assert.equal((await call(tb, 'POST', `/matches/${m.id}/rematch`, { action: 'accept' })).status, 410)
-  m.rematch!.decidedAt = Date.now() - 3 * 60_000
-  await call(ta, 'POST', `/matches/${m.id}/rematch`, { action: 'offer', kind: 'double' })
+  await call(ta, 'POST', `/matches/${m.id}/rematch`, { action: 'offer' })
   const acc = (await call(tb, 'POST', `/matches/${m.id}/rematch`, { action: 'accept' })).j
   assert.equal(acc.offer.status, 'accepted')
   const nm = app.engine.db.matches[acc.offer.matchId]
-  assert.equal(nm.stake, 20)
-  assert.equal(nm.chain, 1)
+  assert.equal(nm.stake, 10, 'same stake')
+  assert.equal(nm.rematchOf, m.id)
   assert.equal(nm.status, 'funding', 'the existing lock-in, nothing locked yet')
   assert.ok(nm.players.every((p) => !p.funded))
-  // after 3 doubles in a row the double is capped
-  const m3 = await settledPair(ta, tb, A, B, 10, 3)
-  await call(ta, 'POST', `/matches/${m3.id}/rematch`, { action: 'balance', luna: 1e9 })
-  await call(tb, 'POST', `/matches/${m3.id}/rematch`, { action: 'balance', luna: 1e9 })
-  assert.equal((await call(ta, 'GET', `/matches/${m3.id}`)).j.rematch.options.double.state, 'maxed')
-  assert.equal((await call(ta, 'POST', `/matches/${m3.id}/rematch`, { action: 'offer', kind: 'double' })).status, 400)
-  const same = (await call(ta, 'POST', `/matches/${m3.id}/rematch`, { action: 'offer', kind: 'same' })).j
-  assert.equal(same.offer.stake, 10)
-  assert.equal(same.offer.chain, 0, 'a rematch at the same stake resets the chain')
+  // an open double offer saved before the removal is shown and played as a same-stake rematch
+  const m2 = await settledPair(ta, tb, A, B, 10)
+  m2.rematch = { from: A, to: B, kind: 'double', stake: 20, chain: 1, at: Date.now(), until: Date.now() + 60_000, status: 'open' }
+  assert.equal((await call(tb, 'GET', `/matches/${m2.id}`)).j.rematch.offer.stake, 10)
+  const acc2 = (await call(tb, 'POST', `/matches/${m2.id}/rematch`, { action: 'accept' })).j
+  assert.equal(app.engine.db.matches[acc2.offer.matchId].stake, 10)
   // only the two players can touch it
   const tc = await login(C, 'Cee')
-  assert.equal((await call(tc, 'POST', `/matches/${m3.id}/rematch`, { action: 'accept' })).status, 404)
+  assert.equal((await call(tc, 'POST', `/matches/${m.id}/rematch`, { action: 'accept' })).status, 404)
 })
 
 test('challenge links and spectating: read-only, pot, live, spectator count', async () => {

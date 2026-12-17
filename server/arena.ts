@@ -1,10 +1,9 @@
-// Usernames, presence, the Match me board (Play now and Pick a time), rematch and Double-or-Nothing, challenge links and
+// Usernames, presence, the Match me board (Play now and Pick a time), rematch, challenge links and
 // spectating. Money still moves only through the Engine's lock-in flow: nothing here locks, pays or refunds NIM.
 import { ApiError, type Engine } from './engine'
 import type { MatchRec, ProfileRec, RematchRec } from './store'
-import { escrowRequired } from '../shared/economy'
 import {
-  GAMES, HOST_WAIT_MS, LUNA, MAX_DOUBLES, NO_SHOW_MS, REMATCH_COOLDOWN_MS, REMATCH_WINDOW_MS, ROOM_OPENS_MS, SCHED_CHOICES, levelFor,
+  GAMES, HOST_WAIT_MS, NO_SHOW_MS, REMATCH_COOLDOWN_MS, REMATCH_WINDOW_MS, ROOM_OPENS_MS, SCHED_CHOICES, levelFor,
   type GameId,
 } from '../shared/types'
 import { USERNAME_CHANGE_DAYS, handleOf, isReservedUsername, shortAddress, usernameProblem } from '../shared/handle'
@@ -15,7 +14,6 @@ export const ONLINE_MS = 40_000
 /** A Play now challenge whose host has not been seen for this long is cleared from the board. */
 export const NOW_TTL_MS = 24 * 3600_000
 const WATCH_MS = 8_000
-const AFFORD_TTL_MS = 15 * 60_000
 const DAY = 864e5
 const MAX_OPEN_PER_HOST = 3
 
@@ -234,7 +232,7 @@ export class Arena {
     return { name: 'nimbles-' + m.code.toLowerCase() + '.ics', body: lines.join('\r\n') + '\r\n' }
   }
 
-  // ---------------- rematch and Double-or-Nothing ----------------
+  // ---------------- rematch (same stake) ----------------
   private rematchable(m: MatchRec) {
     return m.status === 'settled' && m.size === 2 && m.players.length === 2 && m.players.every((p) => !p.isBot) && !m.tourney && ['play', 'win', 'save'].includes(m.mode)
   }
@@ -243,21 +241,6 @@ export class Arena {
     if (r && r.status === 'open' && now > r.until) { r.status = 'cancelled'; r.decidedAt = r.until }
     return r
   }
-  /** What the viewer may offer: same stake always; double only when both wallets cover it, otherwise the most both can cover. */
-  options(m: MatchRec, viewer: string, now = Date.now()) {
-    const chain = m.chain ?? 0
-    const base = m.stake
-    const out = { same: base, chain, max: MAX_DOUBLES, double: { state: 'none' as 'none' | 'full' | 'capped' | 'maxed' | 'unknown', stake: 0 } }
-    if (m.mode === 'play') return out
-    if (chain >= MAX_DOUBLES) { out.double.state = 'maxed'; return out }
-    const bal = m.players.map((p) => m.afford?.[p.player.address]).map((a) => (a && now - a.at < AFFORD_TTL_MS ? a.luna : null))
-    if (bal.some((x) => x === null)) { out.double.state = 'unknown'; return out }
-    const cover = Math.floor((Math.min(...(bal as number[])) / LUNA) * 100) / 100
-    const dbl = base * 2
-    if (escrowRequired(m.mode, dbl) <= Math.min(...(bal as number[]))) out.double = { state: 'full', stake: dbl }
-    else if (Math.floor(cover) > base) out.double = { state: 'capped', stake: Math.floor(cover) }
-    return out
-  }
   async rematch(addr: string, id: string, b: any, now = Date.now()) {
     const m = this.db.matches[id]
     if (!m || !m.players.some((p) => p.player.address === addr)) throw bad('Match not found', 404)
@@ -265,10 +248,6 @@ export class Arena {
     const other = m.players.find((p) => p.player.address !== addr)!.player.address
     const r = this.fresh(m, now)
     const act = String(b?.action ?? '')
-    if (b?.luna !== undefined) {
-      const luna = Math.floor(Number(b.luna))
-      if (Number.isFinite(luna) && luna >= 0 && luna < 1e15) (m.afford ??= {})[addr] = { luna, at: now }
-    }
     if (act === 'balance') { this.engine.store.save(); return this.rematchView(m, addr, now) }
     if (act === 'offer') {
       if (r?.status === 'accepted') throw bad('The rematch already started')
@@ -276,18 +255,8 @@ export class Arena {
       if (r?.status === 'declined' && r.from === addr && now < (r.decidedAt ?? 0) + REMATCH_COOLDOWN_MS) {
         throw bad('They said no. You can ask again in ' + Math.ceil(((r.decidedAt ?? 0) + REMATCH_COOLDOWN_MS - now) / 1000) + ' s', 429)
       }
-      const kind = b?.kind === 'double' ? 'double' : 'same'
-      let stake = m.stake
-      let chain = 0
-      if (kind === 'double') {
-        const o = this.options(m, addr, now).double
-        if (o.state === 'maxed') throw bad('3 doubles in a row is the max. A rematch keeps the same stake')
-        if (o.state === 'unknown') throw bad('Checking both balances. Try again in a moment')
-        if (o.state === 'none') throw bad('One of you cannot cover a higher stake. Play a rematch at the same stake')
-        stake = o.stake
-        chain = (m.chain ?? 0) + 1
-      }
-      m.rematch = { from: addr, to: other, kind, stake, chain, at: now, until: now + REMATCH_WINDOW_MS, status: 'open' }
+      if (b?.kind === 'double') throw bad('Double-or-Nothing is no longer available. Ask for a rematch at the same stake')
+      m.rematch = { from: addr, to: other, kind: 'same', stake: m.stake, chain: 0, at: now, until: now + REMATCH_WINDOW_MS, status: 'open' }
     } else if (act === 'cancel') {
       if (!r || r.status !== 'open' || r.from !== addr) throw bad('No open request to cancel')
       r.status = 'cancelled'; r.decidedAt = now
@@ -296,14 +265,11 @@ export class Arena {
       r.status = 'declined'; r.decidedAt = now
     } else if (act === 'accept') {
       if (!r || r.status !== 'open' || r.to !== addr) throw bad('That request ran out. Ask for a new one', 410)
-      if (r.kind === 'double') {
-        const mine = m.afford?.[addr]
-        if (mine && escrowRequired(m.mode, r.stake) > mine.luna) throw bad('Your wallet cannot cover ' + r.stake + ' NIM right now')
-      }
+      // an offer saved before Double-or-Nothing was removed still plays at the original stake
+      if (r.kind === 'double') { r.kind = 'same'; r.stake = m.stake; r.chain = 0 }
       const v: any = await this.engine.create(r.from, { game: m.game, mode: m.mode, opp: 'invite', stake: r.stake, config: { ...m.config } })
       const nm = this.db.matches[v.id]
       nm.players.push({ player: this.engine.playerOf(addr), funded: false, escrowed: 0 })
-      nm.chain = r.chain
       nm.rematchOf = m.id
       this.engine.readyUp(nm)
       r.status = 'accepted'; r.decidedAt = now; r.matchId = nm.id
@@ -315,16 +281,16 @@ export class Arena {
     if (!this.rematchable(m) || !m.players.some((p) => p.player.address === viewer)) return undefined
     const r = this.fresh(m, now)
     const cooldownUntil = r?.status === 'declined' && r.from === viewer ? (r.decidedAt ?? 0) + REMATCH_COOLDOWN_MS : 0
-    return { offer: r ? { ...r } : null, options: this.options(m, viewer, now), cooldownUntil }
+    return { offer: r ? { ...r, ...(r.kind === 'double' ? { kind: 'same' as const, stake: m.stake, chain: 0 } : {}) } : null, options: { same: m.stake }, cooldownUntil }
   }
   /** Open rematch requests waiting for this player (shown from any screen). */
   incoming(addr: string, now = Date.now()) {
-    const out: { id: string; game: GameId; kind: RematchRec['kind']; stake: number; chain: number; from: { name: string; handle: string; avatar: string }; until: number }[] = []
+    const out: { id: string; game: GameId; stake: number; from: { name: string; handle: string; avatar: string }; until: number }[] = []
     for (const m of Object.values(this.db.matches)) {
       const r = m.rematch
       if (!r || r.to !== addr || r.status !== 'open' || now > r.until) continue
       const p = this.db.profiles[r.from]
-      out.push({ id: m.id, game: m.game, kind: r.kind, stake: r.stake, chain: r.chain, from: { name: p?.name ?? 'Player', handle: this.handle(r.from), avatar: p?.avatar ?? 'me' }, until: r.until })
+      out.push({ id: m.id, game: m.game, stake: r.kind === 'double' ? m.stake : r.stake, from: { name: p?.name ?? 'Player', handle: this.handle(r.from), avatar: p?.avatar ?? 'me' }, until: r.until })
     }
     return out
   }
@@ -382,7 +348,6 @@ export class Arena {
     if (v.trivia) v.trivia = { topic: v.trivia.topic, count: v.trivia.count }
     for (const p of v.players) { delete p.paidFrom; if (m.status !== 'settled' && p.result) p.result = { score: 0, time: 0, done: true } }
     delete v.escrow
-    delete v.afford
     delete v.rematch
     v.spectators = this.watchCount(id, now)
     v.spectating = true
